@@ -94,6 +94,9 @@ what a run reports.
   their `break` and the comparison with main's report are gone (spec-core's
   ADR-0010; ADR-0009, amended 2026-12-06). Development only: nothing the
   package ships changes. Upgrading: nothing to do.
+- **A release reads main's CI of the commit it stages,** and no longer runs
+  every leg again; a push to main no longer ends the CI run of the push
+  before it (ADR-0010, amended 2026-12-06). Development only.
 
 ## 0.15.0
 

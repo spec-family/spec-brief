@@ -5,16 +5,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # The release workflow runs the whole matrix again on the commit it publishes.
-  workflow_call:
 
-# Called by the release, `github.workflow` is the caller's name, so its CI has a
-# group of its own: a push to main cannot cancel a release rehearsal's CI
-# halfway, and a rehearsal cannot cancel main's. A pull request's runs, and
-# main's, still replace their own older ones.
+# A pull request's runs replace their own older ones. A push to main, or a
+# run by hand, has a group of its own commit, so no later push ends it: the
+# release reads main's push run of the commit it publishes rather than
+# running the matrix again (ADR-0010, amended 2026-12-06), and a cancelled
+# run there would leave a tag nothing to read.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Nothing here writes to the repository.
 permissions:
@@ -26,7 +25,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Headroom for a bad runner, not a budget: the slowest leg, Windows, took
     # about a minute. A job that hangs stops here rather than at GitHub's six
-    # hours, and so does the release, which runs this matrix.
+    # hours, and the release, which waits for this matrix, with it.
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -44,9 +43,9 @@ jobs:
         # A pull request runs three of the twelve legs: the floor and the current
         # release on the gates' image, and the floor on Windows. macOS, whose
         # hosted runners GitHub could not always supply (2026-11-12), runs on
-        # main and in releases only. A push
-        # to main, a manual run and a release (which calls this workflow) run
-        # them all, so every leg still passes before a version is staged.
+        # main only. A push to main and a manual run run them all, and the
+        # release reads main's run of the commit it stages, so every leg
+        # still passes before a version is staged.
         # spec-core's ADR-0008, amended 2026-11-12, says why.
         exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-26.04"},{"node":"24"},{"os":"windows-2025-vs2026","node":"26"},{"os":"macos-26"}]' || '[]') }}
 

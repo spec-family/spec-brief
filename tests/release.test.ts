@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { changelogSection, releaseOf } from '../scripts/release.js';
+import { stepsOf, under, written } from './workflows.js';
 
 const CHANGELOG = [
   '# Changelog',
@@ -70,5 +73,27 @@ describe('a changelog section', () => {
 
   it('reads CRLF, and stops at a top-level heading too', () => {
     expect(changelogSection('## 1.0.0\r\n\r\n- a\r\n# Appendix\r\ny\r\n', '1.0.0')).toBe('- a');
+  });
+});
+
+describe("the release's CI", () => {
+  const release = under(written(readFileSync('.github/workflows/release.yml', 'utf8')), 'jobs');
+  const ci = written(readFileSync('.github/workflows/ci.yml', 'utf8'));
+
+  it("is main's run of the commit it publishes, read and not run again (ADR-0010, amended 2026-12-06)", () => {
+    const job = under(release, 'ci');
+    expect(job.filter((line) => line.startsWith('uses:'))).toEqual([]);
+    expect(under(job, 'permissions')).toEqual(['actions: read']);
+    const [step] = stepsOf(job);
+    expect(step?.some((line) => line.includes('actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA'))).toBe(true);
+    // Main's push run of the commit, and no other: not a run by hand, not the newest.
+    expect(step?.some((line) => line.includes(`select(.event == "push" and .head_branch == "main")`))).toBe(true);
+    expect(step?.join(' ')).not.toContain('workflow_dispatch');
+    expect(under(release, 'pack')[0]).toBe('needs: [ci, sweep]');
+  });
+
+  it('has a run of every commit on main to read: no push there ends the run of the one before, and nothing calls CI', () => {
+    expect(under(ci, 'on')).toEqual(['push:', '  branches: [main]', 'pull_request:', 'workflow_dispatch:']);
+    expect(under(ci, 'concurrency')).toEqual(['group: ci-${{ github.event.pull_request.number || github.sha }}', "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"]);
   });
 });
