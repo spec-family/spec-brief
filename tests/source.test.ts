@@ -10,9 +10,7 @@ import { matchGlob, parseGlob } from '../src/glob.js';
 import { dirOf, isRelativeTarget, resolveFrom, splitTarget } from '../src/links.js';
 import { ARCHIVE_RULES, COLLISION_RULES, RULES } from '../src/rules.js';
 import { scanMarkdown } from '../src/vendor/spec-core/markdown/index.js';
-import strykerCore from '../stryker.core.config.mjs';
 import stryker from '../stryker.config.mjs';
-import vitestCore from '../vitest.core.config.js';
 import vitestMutation from '../vitest.mutation.config.js';
 
 /**
@@ -42,7 +40,7 @@ function code(file: string): string {
 /**
  * Every file the repository holds or is about to: tracked, or untracked and
  * not ignored. A list kept by hand missed the configuration files and the
- * briefs; git's does not. This suite is not the core one, so it may ask git.
+ * briefs; git's does not. This file is in no mutation suite, so it may ask git.
  */
 const everything = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
   .split('\0')
@@ -50,7 +48,7 @@ const everything = execFileSync('git', ['ls-files', '-z', '--cached', '--others'
 
 describe('the tree', () => {
   it('has LF line endings, no control characters but tabs, and nothing invisible', () => {
-    for (const file of ['briefs/002_a-mutation-gate-on-pull-requests.md', 'tsconfig.json', 'vitest.core.config.ts', '.gitattributes', 'LICENSE']) {
+    for (const file of ['briefs/002_a-mutation-gate-on-pull-requests.md', 'tsconfig.json', 'vitest.mutation.config.ts', '.gitattributes', 'LICENSE']) {
       expect(everything, file).toContain(file);
     }
     const offenders = everything.filter((file) => {
@@ -90,7 +88,7 @@ describe('the tree', () => {
     const globs = include.map((pattern) => parseGlob(pattern)).flatMap((parsed) => (parsed.ok ? [parsed.glob] : []));
     expect(globs).toHaveLength(include.length);
     const configs = readdirSync('.').filter((name) => /\.config\.(?:ts|mjs)$/.test(name));
-    expect(configs.sort()).toEqual(['stryker.config.mjs', 'stryker.core.config.mjs', 'vitest.config.ts', 'vitest.core.config.ts', 'vitest.mutation.config.ts']);
+    expect(configs.sort()).toEqual(['stryker.config.mjs', 'vitest.config.ts', 'vitest.mutation.config.ts']);
     expect(configs.filter((name) => !globs.some((glob) => matchGlob(glob, name)))).toEqual([]);
   });
 
@@ -133,7 +131,7 @@ describe('the test that loads `literal` alone', () => {
   // that file (ADR-0009, amended 2026-10-12).
   const imported = (text: string): string[] => [...text.matchAll(/from '([^']+)'|import\('([^']+)'\)/g)].map((m) => (m[1] ?? m[2]) as string);
   const mutatedBy = (sweep: typeof stryker): string[] => (sweep.mutate ?? []).filter((pattern) => pattern !== undefined);
-  const suiteOf = (config: typeof vitestCore): string[] => [...(config.test?.include ?? []), ...(config.test?.exclude ?? []).map((pattern) => `!${pattern}`)];
+  const suiteOf = (config: typeof vitestMutation): string[] => [...(config.test?.include ?? []), ...(config.test?.exclude ?? []).map((pattern) => `!${pattern}`)];
 
   it('imports the function and nothing else of this repository, and the function imports nothing', () => {
     expect(imported(code('tests/literal.test.ts'))).toEqual(['vitest', '../src/literal.js']);
@@ -142,19 +140,13 @@ describe('the test that loads `literal` alone', () => {
     expect(imported("import { paint } from './report.js';\nconst { HELP } = await import('../src/cli.js');")).toEqual(['./report.js', '../src/cli.js']);
   });
 
-  it('runs in each sweep, and each sweep makes the mutant it is for', () => {
-    for (const [sweep, suite] of [
-      [strykerCore, vitestCore],
-      [stryker, vitestMutation],
-    ] as const) {
-      expect(holds(mutatedBy(sweep), 'src/literal.ts')).toBe(true);
-      expect(holds(suiteOf(suite), 'tests/literal.test.ts')).toBe(true);
-    }
-    // The reading says no where it is no: an edge the core sweep leaves to
-    // the full one, and this file, which neither suite runs.
-    expect(holds(mutatedBy(strykerCore), 'src/cli.ts')).toBe(false);
-    expect(holds(mutatedBy(stryker), 'src/cli.ts')).toBe(true);
-    for (const suite of [vitestCore, vitestMutation]) expect(holds(suiteOf(suite), 'tests/source.test.ts')).toBe(false);
+  it('runs in the mutation suite, and Stryker makes the mutant it is for', () => {
+    expect(holds(mutatedBy(stryker), 'src/literal.ts')).toBe(true);
+    expect(holds(suiteOf(vitestMutation), 'tests/literal.test.ts')).toBe(true);
+    // The reading says no where it is no: the vendored spec-core, mutated in
+    // spec-core, and this file, which the suite does not run.
+    expect(holds(mutatedBy(stryker), 'src/vendor/spec-core/text/index.ts')).toBe(false);
+    expect(holds(suiteOf(vitestMutation), 'tests/source.test.ts')).toBe(false);
   });
 });
 
@@ -215,14 +207,14 @@ describe('the documents', () => {
     expect(shown).toEqual(expect.arrayContaining(['README.md', 'docs/reference/configuration.md', 'docs/reference/brief.md', 'docs/reference/plugins.md']));
   });
 
-  it('the README states the full sweep it measured, and the break both sweeps hold', () => {
+  it('the README states the gate a pull request meets, and that the score holds nothing', () => {
     // As a reader sees it: a sentence is one line, wherever the file wraps it.
-    const stated = /CI's full mutation sweep scores (\d+\.\d\d)% over \d{1,3}(?:,\d{3})* mutants on [0-9a-f]{7,40} \(run \d+\), and a sweep under (\d+)% fails/.exec(readme.replace(/\s+/g, ' '));
-    expect(stated).not.toBeNull();
-    const [score, floor] = [Number(stated?.[1]), Number(stated?.[2])];
-    expect(floor).toBe(stryker.thresholds?.break);
-    expect(floor).toBe(strykerCore.thresholds?.break);
-    expect(score).toBeGreaterThanOrEqual(floor);
+    const said = readme.replace(/\s+/g, ' ');
+    expect(said).toContain('CI fails a pull request that leaves a mutant of a line it changes undetected and unexplained, and runs every mutant weekly and before each release');
+    const stated = /the last full sweep scored (\d+\.\d\d)% over \d{1,3}(?:,\d{3})* mutants on [0-9a-f]{7,40} \(run \d+\), and the score holds nothing/.exec(said);
+    expect(Number(stated?.[1])).toBeGreaterThan(0);
+    // spec-core's ADR-0010: the family's plan refuses a `break`.
+    expect(stryker.thresholds?.break).toBeNull();
   });
 
   it('the changelog counts the rules there are', () => {

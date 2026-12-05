@@ -85,6 +85,16 @@ what a run reports.
   name. A pair the search would have left `collision-undecided` at its
   budget can now be proved apart, never the other way.
 
+### Development
+
+- **The mutation gate is the family's.** A pull request runs the mutants of
+  the lines it changes and fails on one no test detects and no comment
+  explains, and on a Timeout of Stryker's clock; every mutant runs weekly
+  and before each release against `mutation-baseline.json`. The two sweeps,
+  their `break` and the comparison with main's report are gone (spec-core's
+  ADR-0010; ADR-0009, amended 2026-12-06). Development only: nothing the
+  package ships changes. Upgrading: nothing to do.
+
 ## 0.15.0
 
 A brief that cannot be read whole no longer passes for one that protects

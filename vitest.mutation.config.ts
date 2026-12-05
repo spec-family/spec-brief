@@ -31,9 +31,8 @@ import type { Reporter, TestModule, TestSequencer, TestSpecification, Vitest } f
  * spec-core they ran half as many tests again before their kills with the
  * record in memory alone (its ADR-0007, 2026-11-12). A worker reads the file
  * once and no more: a record read back before each sort would be vitest 5's
- * cache again, a file failed for every worker once it failed in one. Both
- * sweeps' suites take the record from here, and each sweep has a sandbox of
- * its own.
+ * cache again, a file failed for every worker once it failed in one. Each
+ * shard of a mutation run has a sandbox of its own, and so a record of its own.
  *
  * The times stay the cache's, on vitest 5 the dry run's, of each whole file,
  * where vitest 4 took each run's, narrowed or stopped. A record of each run's
@@ -93,7 +92,7 @@ export function writeRecord(file: string, record: ReadonlyMap<string, boolean>):
 const shared = recordFile(process.env, process.cwd());
 if (shared !== undefined) for (const [id, failed] of readRecord(shared)) failedLast.set(id, failed);
 
-/** The reporter that keeps the record above, named in both sweeps' suites. */
+/** The reporter that keeps the record above, named in the suite below. */
 export const lastRun = {
   // No `onInit`: vitest 5 calls it at the start of every run, which would
   // empty the record before each sort (spec-core's ADR-0007, 2026-11-09).
@@ -108,7 +107,7 @@ export const lastRun = {
 } satisfies Reporter;
 
 /**
- * The order a mutant's test files run in, in both sweeps: a file that failed
+ * The order a mutant's test files run in: a file that failed
  * when this process last ran it first, as vitest 4 had it, then the quickest
  * first, where vitest runs the longest first.
  *
@@ -132,9 +131,9 @@ export const lastRun = {
  * Vitest 5 asks its cache by a file's specification and keeps no sizes,
  * reading one from the disk where a file has no time; so does this.
  *
- * The type alone is imported from `vitest/node`: four test files read
- * `vitest.core.config.ts`, which reads this file, and a class that extended
- * vitest's own would have each of them load vitest's node side.
+ * The type alone is imported from `vitest/node`: test files read this file,
+ * and a class that extended vitest's own would have each of them load
+ * vitest's node side.
  */
 export class QuickestFirst implements TestSequencer {
   readonly #ctx: Vitest;
@@ -143,7 +142,7 @@ export class QuickestFirst implements TestSequencer {
     this.#ctx = ctx;
   }
 
-  /** Neither sweep hands vitest a shard; a run that did gets vitest's own split. */
+  /** Stryker hands vitest no shard (the family's shards are of mutants); a run that did gets vitest's own split. */
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { BaseSequencer } = await import('vitest/node');
     return new BaseSequencer(this.#ctx).shard(files);
@@ -169,7 +168,7 @@ export class QuickestFirst implements TestSequencer {
  * coverage on every one of thousands of mutant runs is a number nobody reads.
  *
  * The CLI tests drive `main()` in process rather than spawning the binary, so
- * they load the mutated source and can kill mutants. Six files are left out.
+ * they load the mutated source and can kill mutants. Five files are left out.
  * `bin.test.ts` spawns the built binary, which a mutant never reaches.
  * `source.test.ts` reads the source as text, and in the sandbox that text is
  * Stryker's instrumented copy, which says `process` in every file.
@@ -177,9 +176,9 @@ export class QuickestFirst implements TestSequencer {
  * `src/`, so no mutant can fail it, and every static mutant would run it.
  * `mutation-unmeasured.test.ts` counts what stands under an `as` in the
  * sources as text, which is that copy again, and no mutant's to fail.
- * `mutation-sweeps.test.ts` asks Stryker which sources it makes a mutant of,
- * of that copy too, and `mutation-compare.test.ts` tests a script under
- * `scripts/`, where no mutant is.
+ * `mutation-gate.test.ts` asks Stryker which sources it makes a mutant of,
+ * of that copy too, and reads the workflows and the scripts under `scripts/`,
+ * where no mutant is.
  */
 export default defineConfig({
   test: {
@@ -187,26 +186,30 @@ export default defineConfig({
     exclude: [
       'tests/bin.test.ts',
       'tests/source.test.ts',
-      'tests/mutation-compare.test.ts',
       'tests/mutation-order.test.ts',
-      'tests/mutation-sweeps.test.ts',
+      'tests/mutation-gate.test.ts',
       'tests/mutation-unmeasured.test.ts',
       '**/node_modules/**',
     ],
     environment: 'node',
-    // The git tests spawn git a dozen times. That is milliseconds on a Linux
-    // runner and, measured on a Windows workstation with real-time scanning,
-    // over a second a process.
-    testTimeout: 120_000,
-    hookTimeout: 120_000,
+    // Under Stryker's clock (`timeoutMS` in stryker.config.mjs, 20 seconds
+    // over the covering tests' own time), so that a mutant that leaves a test
+    // waiting on something that never comes fails that test, a kill, before
+    // the clock calls it a Timeout, which the gate fails (spec-core's
+    // ADR-0010). The git tests spawn git a dozen times: milliseconds on the
+    // Linux runner the mutation runs on, and over a second a process on a
+    // Windows workstation with real-time scanning, where `npm test`'s own
+    // bound in vitest.config.ts stays at two minutes.
+    testTimeout: 15_000,
+    hookTimeout: 15_000,
     sequence: { sequencer: QuickestFirst },
     // Named, so that vitest adds none of its own. A suite that names none
     // gets vitest's github-actions reporter beside the default one on a
     // runner, and it appends a summary of each run to the step's: one a
-    // mutant, about 200 bytes each, which came to 1,049k in the core sweep
-    // and 1,403k in this one on main's push of cab7f8b. GitHub uploads 1MiB
-    // of a step's summary, and both jobs ended on an error annotation that
-    // the upload was aborted. The default reporter writes to the worker's
+    // mutant, about 200 bytes each, which came to 1,049k in the old core
+    // sweep and 1,403k in the full one on main's push of cab7f8b. GitHub
+    // uploads 1MiB of a step's summary, and both jobs ended on an error
+    // annotation that the upload was aborted. The default reporter writes to the worker's
     // output, as it did, which Stryker shows only for a worker that exits
     // unexpectedly. The other keeps the order's record and writes nothing.
     reporters: ['default', lastRun],

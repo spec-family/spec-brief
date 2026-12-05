@@ -17,7 +17,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import vitestCore from '../vitest.core.config.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string): string => readFileSync(`${ROOT}${path}`, 'utf8');
@@ -77,13 +76,11 @@ describe('the workflows and the scripts, under any npm from 10 to 12', () => {
     expect(texts).toContain('npm ci --ignore-scripts');
     expect(texts).toContain('npm run clean');
     expect(texts.some((text) => text.startsWith('npm stage publish '))).toBe(true);
-    // This file reads the disk, so it stays out of the unit suite.
-    expect(vitestCore.test?.exclude).toContain('tests/npm.test.ts');
   });
 
   it("install without any dependency's install script, which npm 12 refuses and npm 10 and 11 run unless told", () => {
     const installs = commands.filter(({ text }) => /^npm ci\b/.test(text));
-    expect(installs.length).toBeGreaterThanOrEqual(5);
+    expect(installs.length).toBeGreaterThanOrEqual(4);
     expect(shown(installs.filter(({ text }) => !flagsOf(text).includes('--ignore-scripts')))).toEqual([]);
   });
 
@@ -301,7 +298,7 @@ describe('a tool run through npx, in a tree that may not have it installed', () 
   it('is looked for where this repository runs one: the workflows, the scripts and the configuration files', () => {
     // A directory that moved, or a line this file no longer reads, would leave
     // the checks below nothing to fail on.
-    expect(sources.map(([name]) => name)).toEqual(expect.arrayContaining(['ci.yml', 'mutation.yml', 'release.yml', 'package.json "test:mutation"', 'scripts/release.ts', 'stryker.core.config.mjs']));
+    expect(sources.map(([name]) => name)).toEqual(expect.arrayContaining(['ci.yml', 'mutation.yml', 'release.yml', 'package.json "test:mutation"', 'scripts/release.ts', 'stryker.config.mjs']));
   });
 
   it('is one npm stops at, where the command is not installed: `.npmrc` says `yes=false` for every command here', () => {

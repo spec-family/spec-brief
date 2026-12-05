@@ -1,0 +1,17 @@
+{
+  "source": "https://github.com/spec-family/spec-core",
+  "commit": "0cae58c08a0fb2809b4ccfe0441227a05cf54adb",
+  "modules": {
+    "mutation": {
+      "files": {
+        "lib.d.mts": "sha256-6df1840674f491a6b7d67e7aa10fc0c76180b54d59d2ba7211a8623c239d376a",
+        "lib.mjs": "sha256-cf2bbb53c620fb7af2cc176fe0b3fb6f21c89efe75463e17f421f44cb913c6e5",
+        "plan.mjs": "sha256-733301f9a5af4dad61f8ad94e0ed70a0258ab57e1e0c97762b68e171af4c0423",
+        "plugins.d.mts": "sha256-e9105f91bf3e84a1d107b51f448373dc004659f34bc3bc41107d4ab554b329f5",
+        "plugins.mjs": "sha256-560beb0851abc433e961a9b9cc976ea4986c4b6e89e993439c2d9dacaa00951f",
+        "report.mjs": "sha256-905cb575e745f1eb8d6071dfb67c42bfb5f4bf32ed682e06773be478b335a8d3",
+        "stryker.mjs": "sha256-3e073bd91818ee6a4bd57602550cce083863d523e61bead56268994a1f58d405"
+      }
+    }
+  }
+}

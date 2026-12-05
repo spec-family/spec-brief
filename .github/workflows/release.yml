@@ -44,17 +44,15 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  # Both mutation sweeps, on the commit being published and for the same
-  # reason: main's sweep is cancelled when a newer push arrives, and a tag
-  # can be pushed before it has finished. Nothing is packed from a commit
-  # either sweep has failed (ADR-0009, amended 2026-10-14). A called workflow
-  # is handed no more than its caller's job names, and the sweeps read
-  # Actions to fetch main's report, so that is named here, for this job alone.
+  # Every mutant, on the commit being published, set beside the record of
+  # those known (mutation.yml): nothing is packed from a commit with an
+  # undetected mutant the record does not hold. A new one is killed,
+  # explained beside its line, or recorded, in a pull request before the tag
+  # (spec-core's ADR-0010; ADR-0009, amended 2026-12-06).
   sweep:
     uses: ./.github/workflows/mutation.yml
     permissions:
       contents: read
-      actions: read
 
   pack:
     needs: [ci, sweep]

@@ -48,41 +48,44 @@ npm run build
 npm run selfcheck       # spec-brief lints this repository's own briefs
 ```
 
-The two mutation sweeps are not in that list, and are not run on a
-workstation. They are checks of every pull request, `core` and `full`, and
-of every push to main, on the image their gates were measured on, and the
-release runs them on the commit it publishes. `npm run test:mutation` is
-what the first job runs, the pure modules against the unit suite, and
-`npm run test:mutation:full` the second, which mutates the edges too,
-against the whole suite, and spawns git for every CLI mutant. A change is
-done when both are green on its pull request, 15 to 23 minutes after a
-push. Each sweep's job names the undetected mutants that main's newest
-sweep did not have, by file, mutator, text and replacement, and fails for
-none: the pull request lists each and says whether a test it adds kills it,
-a comment beside the code calls it equivalent, or it is not of the change
-(`CONTRIBUTING.md`; ADR-0009, amended 2026-10-14). See
-[ADR-0009](docs/adr/0009-mutation-testing.md) for both sweeps, and for
-why a unit test that belongs in the core suite must not read the disk or
+Mutation testing is not in that list, and is not run on a workstation. It
+is the family's gate (spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[ADR-0009](docs/adr/0009-mutation-testing.md), amended 2026-12-06): the
+`mutation` job in `ci.yml` runs, on every pull request, the mutants of the
+lines it changes, and fails on one that no test detects and no comment
+explains, and on a Timeout of Stryker's clock. spec-core's workflow runs it,
+pinned at the commit the scripts under `scripts/vendor/spec-core/` came
+from; `tests/mutation-gate.test.ts` holds the two together, and a re-vendor
+moves both. Every mutant runs weekly and before each release
+(`mutation.yml`), against `mutation-baseline.json`, the record of the
+undetected mutants known; one not in it turns the run red. An equivalent
+mutant is explained beside its line, one at a time, with
+`// mutation-equivalent next-line <Mutator> ...: <reason>`, which still
+runs; a `Stryker disable` is only for a mutant that cannot run, and names
+one mutator and a reason. `CONTRIBUTING.md` says what a pull request
+answers for. ADR-0009 also says why a unit test must not read the disk or
 spawn a process: under per-test coverage, one that does is run for every
-mutant it reaches. Both sweeps run a mutant's test files the quickest first
+mutant it reaches. A mutant's test files run the quickest first
 (`vitest.mutation.config.ts`), and a static mutant that survives runs them
 all: `tests/mutation-order.test.ts` holds the order, and `npm test` does not
-run in it.
+run in it. The mutation suite's own test bound sits under Stryker's clock, so
+a test left waiting fails, a kill, before the clock calls a Timeout.
 
-The coverage floors in `vitest.config.ts` and the mutation `break` in both
-`stryker.core.config.mjs` and `stryker.config.mjs` sit below the last
-measurement. They move up with the
-measurement and never down to make a change pass.
+The coverage floors in `vitest.config.ts` sit below the last measurement.
+They move up with the measurement and never down to make a change pass. The
+mutation score is reported and holds nothing: `thresholds.break` is `null`,
+and the gate's plan refuses another.
 
 Nothing a mutator reads stands under a TypeScript `as`: Stryker makes no
 mutant there, `as const` included, so a score says nothing of it. Put the
 cast on a name, or write `!`, `satisfies`, an annotation, or `literal` from
 `src/literal.ts` for a table's literal types.
 `tests/mutation-unmeasured.test.ts` fails a source that has such a place,
-and the mutation workflow reads each sweep's report for one
+and the weekly mutation run reads its merged report for one
 (`scripts/mutation-unmeasured.mjs`; ADR-0009, amended 2026-10-12).
 
-A sweep counts a test that failed, and a test file that did not load has
+A mutation run counts a test that failed, and a test file that did not load has
 none: a mutant under which a module throws as it loads is killed only by a
 test of a file that still loads. `tests/literal.test.ts` imports `literal`
 and nothing else under `src/` for that reason, which `tests/source.test.ts`
@@ -93,7 +96,7 @@ Vitest is on 5 here since 2026-11-09, when Stryker 10.1's runner read its
 test names and both sweeps of the change read as main's; ADR-0009 has the
 measurement. Vitest 5's cache keeps a failure from a narrowed run, so the
 order keeps its own record of the file that failed last, by a reporter,
-`lastRun`, named in both sweeps' suites. It has no `onInit`: vitest 5 calls
+`lastRun`, named in the mutation suite. It has no `onInit`: vitest 5 calls
 that at the start of every run, and it would empty the record before each
 sort.
 
@@ -106,7 +109,7 @@ Names).
 
 Every job names the image it runs on, never a `-latest` label, which GitHub
 moves: the suite's matrix runs Ubuntu 24.04 and 26.04, and coverage, the
-sweeps and the release stay on `ubuntu-24.04`, where their numbers were
+mutation runs and the release stay on `ubuntu-24.04`, where their numbers were
 measured. `tests/runner-images.test.ts` fails a label that names no image
 and a gate that leaves its own, and spec-core's
 [ADR-0008](https://github.com/spec-family/spec-core/blob/main/docs/adr/0008-toolchain.md)

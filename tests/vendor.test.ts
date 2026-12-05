@@ -3,10 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import strykerCore from '../stryker.core.config.mjs';
 import stryker from '../stryker.config.mjs';
 import vitestConfig from '../vitest.config.js';
-import vitestCore from '../vitest.core.config.js';
 
 /**
  * The copy of spec-core under src/vendor/ is spec-core's, byte for byte
@@ -63,9 +61,37 @@ describe('the vendored spec-core', () => {
     // Its mutation sweep and its oracle are spec-core's; counted here, the copy
     // would pad or dilute a score about code this repository owns.
     expect(stryker.mutate).toContain('!src/vendor/**');
-    expect(strykerCore.mutate).toContain('!src/vendor/**');
     expect(vitestConfig.test?.coverage?.exclude).toContain('src/vendor/**');
-    // This file reads the disk, so it stays out of the unit suite.
-    expect(vitestCore.test?.exclude).toContain('tests/vendor.test.ts');
+  });
+});
+
+/**
+ * The mutation gate's scripts are spec-core's too, copied apart from the
+ * sources (spec-core's ADR-0010): a re-vendor of one does not move the other,
+ * and nothing of them is built into the package. The workflow that runs them
+ * is spec-core's at the same commit, which tests/mutation-gate.test.ts holds.
+ */
+describe("the vendored mutation gate's scripts", () => {
+  const SCRIPTS = 'scripts/vendor/spec-core';
+  const scripts = JSON.parse(readFileSync(`${SCRIPTS}/VENDOR.json`, 'utf8')) as VendorRecord;
+
+  it('name the commit they were copied from, and hold the one module', () => {
+    expect(scripts.source).toBe('https://github.com/spec-family/spec-core');
+    expect(scripts.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(Object.keys(scripts.modules)).toEqual(['mutation']);
+    expect(readdirSync(SCRIPTS).sort()).toEqual(['LICENSE', 'README.md', 'VENDOR.json', 'mutation']);
+  });
+
+  it('are each the file that was copied, and no other', () => {
+    const files = scripts.modules['mutation']?.files ?? {};
+    expect(Object.keys(files).length).toBeGreaterThan(0);
+    expect(Object.entries(files).filter(([name, hash]) => sha256(`${SCRIPTS}/mutation/${name}`) !== hash).map(([name]) => name)).toEqual([]);
+    expect(readdirSync(`${SCRIPTS}/mutation`).sort()).toEqual(Object.keys(files).sort());
+  });
+
+  it('are not shipped, mutated or covered here', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { files: string[] };
+    expect(pkg.files.filter((entry) => entry.startsWith('scripts/'))).toEqual([]);
+    expect(stryker.mutate?.every((pattern) => pattern?.startsWith('src/') === true || pattern?.startsWith('!src/') === true)).toBe(true);
   });
 });

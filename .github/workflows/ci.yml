@@ -80,8 +80,8 @@ jobs:
       - name: Check this repository's own briefs
         run: npm run selfcheck
 
-  # On the image the floors were measured on, as the sweeps and the release
-  # stay on theirs: moving one is spec-core's ADR-0008.
+  # On the image the floors were measured on, as the mutation runs and the
+  # release stay on theirs: moving one is spec-core's ADR-0008.
   coverage:
     name: coverage
     runs-on: ubuntu-24.04
@@ -108,6 +108,24 @@ jobs:
           path: coverage/
           if-no-files-found: ignore
 
+  # The mutation gate (spec-core's ADR-0010; ADR-0009, amended 2026-12-06):
+  # the mutants of the lines a pull request changes, from its merge base with
+  # the branch it merges into, and none of them undetected and unexplained.
+  # spec-core's workflow runs it with the scripts this repository vendors
+  # from the same commit, which tests/mutation-gate.test.ts holds together,
+  # and which Dependabot leaves to a re-vendor. It has no `paths:` filter: a
+  # pull request that changes no mutated line still starts Stryker once, so
+  # an update of Stryker or vitest that breaks it fails its own pull request.
+  # On a push to main the job is skipped, which `all green` passes: main runs
+  # no mutant on a push, and every mutant weekly (mutation.yml).
+  mutation:
+    if: github.event_name == 'pull_request'
+    uses: spec-family/spec-core/.github/workflows/mutation.yml@0cae58c08a0fb2809b4ccfe0441227a05cf54adb # scripts/vendor/spec-core/VENDOR.json
+    with:
+      scope: diff
+      base: origin/${{ github.base_ref }}
+      gate: true
+
   # One check that every job above passed, for the main ruleset to require:
   # a required check for each leg would name legs a pull request does not
   # run. A job that failed or was cancelled fails it; one skipped because
@@ -115,7 +133,7 @@ jobs:
   all-green:
     name: all green
     if: ${{ always() }}
-    needs: [test, coverage]
+    needs: [test, coverage, mutation]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

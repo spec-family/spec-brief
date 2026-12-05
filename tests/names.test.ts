@@ -24,7 +24,6 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import vitestCore from '../vitest.core.config.js';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -263,8 +262,6 @@ describe('the commands this repository writes', () => {
     const runners = (text: string): number => text.match(/npx --no-install @spec-family\/spec-brief\b/g)?.length ?? 0;
     expect(runners(readme)).toBeGreaterThanOrEqual(7);
     expect(runners(read('docs/reference/formats.md'))).toBeGreaterThanOrEqual(4);
-    // This file reads the disk, so it stays out of the unit suite.
-    expect(vitestCore.test?.exclude).toContain('tests/names.test.ts');
   });
 
   it("give a runner the package's full name, never the command's alone", () => {

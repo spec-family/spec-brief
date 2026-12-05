@@ -62,46 +62,43 @@ description, add a row to the table between the markers in
 checks all three agree), and add a test for the case that fires and the
 case that must not.
 
-## A pull request and the sweeps
+## A pull request and the mutation gate
 
-Every pull request runs both mutation sweeps, on its merge into main:
-two more checks, `core` and `full`, and 15 to 23 minutes where the suite
-takes one or two: the full sweep took a median of 17 minutes over the five
-runs before every pull request had it, and 22 in each of the three of the
-pull request that brought it
-([ADR-0009](docs/adr/0009-mutation-testing.md), amended 2026-10-14). They
-run in CI and not on a workstation. Every
-push to a pull request runs them again and ends the run before it. Nothing
-is filtered by path: a test, the lockfile and the vendored spec-core move a
-verdict as a source does.
+Every pull request runs the mutants of the lines it adds or changes, on its
+merge into main, from the merge base: the `mutation` job in `ci.yml`, which
+`all green` requires (spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[ADR-0009](docs/adr/0009-mutation-testing.md), amended 2026-12-06). It runs
+in CI and not on a workstation, and it costs in proportion to the change: a
+plan, one start of Stryker, and the shards the mutants need. A pull request
+that changes no mutated line still starts Stryker once, so an update of
+Stryker or vitest that breaks it fails its own pull request.
 
-Each of the two checks ends with a summary, *undetected mutants new against
-main*: the mutants no test detects in that sweep which main's newest sweep
-that passed did not have. The check does not fail for them, so the pull
-request answers for them. Its description lists each one a summary names
-and says what it is:
+It fails on a mutant of a changed line that no test detects (Survived or
+NoCoverage) and nothing explains, and on a Timeout of Stryker's clock. A
+Timeout of Stryker's hit counter, a mutant that looped, is caught. The
+job's summary names each mutant that failed it, by file, line, mutator and
+replacement. Answer each one in the pull request:
 
-- killed, by a test the pull request adds, which the next push shows;
-- equivalent, with the reason in a comment beside the code;
-- or not of this change: a mutant main took after the commit the summary
-  names, or one whose verdict differs between two sweeps of one source,
-  which ADR-0009 records by name.
+- kill it, with a test the pull request adds;
+- or, where no test can tell it from the code, explain it beside its line,
+  one mutant at a time, as
+  ``// mutation-equivalent next-line <Mutator> `<original>` -> `<replacement>`: <reason>``.
+  The mutant still runs, and a test that kills it later fails the run
+  until the comment goes. A `// Stryker disable next-line <Mutator>: <reason>`
+  is only for a mutant that cannot run: one mutator, directly above its line.
 
-A mutant is its file, its mutator, the text it replaces and what replaces
-it, never its line, so one whose own text was edited is listed as new. The
-core sweep's list can hold a mutant the full sweep's does not: one that only
-a test outside the unit suite kills. Where a summary says *not compared*,
-main had no report to fetch, and nothing is known of new survivors:
-download the two runs' `mutation-core` or `mutation-full` artifacts and
-compare them with the same script,
-`node scripts/mutation-compare.mjs <main's mutation.json> <this sweep's mutation.json>`.
-The same list is in the log of the step *Name the undetected mutants that
-are new against main*, with the mutants of main that are gone.
+Every mutant runs weekly, and before each release, against
+`mutation-baseline.json`, the record of the undetected mutants known when it
+was written, each by file, mutator, text and replacement. A run with one
+undetected and not in the record is red; the run's `mutation-report`
+artifact has `summary.json`, `survivors.txt` and `baseline.next.json`, the
+record it makes. A pull request kills, explains or records each new one; a
+mutant gone from the record goes from the next.
 
-A source added under `src/` is mutated by both sweeps without anything
-being written. A file left out of either list fails
-`tests/mutation-sweeps.test.ts` unless Stryker makes no mutant of it, or,
-for the core sweep, it is one of the five edges.
+A source added under `src/` is mutated without anything being written. A
+file left out of the list fails `tests/mutation-gate.test.ts` unless
+Stryker makes no mutant of it.
 
 ## Releasing
 
@@ -120,9 +117,9 @@ Versions are published by CI from a tag, never from a workstation
    git push origin v<x.y.z>
    ```
 
-The release workflow runs CI again and both mutation sweeps, on the tagged
-commit, and packs nothing until they pass: 15 to 23 minutes more than the
-suite alone, by the same sweeps. Then it packs, stages the version on npm
+The release workflow runs CI again and every mutant, on the tagged commit,
+and packs nothing until CI passes and no undetected mutant is missing from
+`mutation-baseline.json`. Then it packs, stages the version on npm
 with provenance and makes the GitHub release. Then a maintainer releases it
 with a second factor: `npm stage list @spec-family/spec-brief`, `npm stage view <id>`,
 `npm stage approve <id>`. A prerelease (`0.3.0-rc.1`) goes out under the `next`

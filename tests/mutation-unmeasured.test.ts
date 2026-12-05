@@ -5,9 +5,6 @@ import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { gate, LEFT, main, measure, type Parse, parser, type Report, unmeasured, type Unmeasured, UnmeasuredError } from '../scripts/mutation-unmeasured.mjs';
-import strykerCore from '../stryker.core.config.mjs';
-import stryker from '../stryker.config.mjs';
-import vitestCore from '../vitest.core.config.js';
 import vitestMutation from '../vitest.mutation.config.js';
 import { instrumenter, type Made } from './instrumenter.js';
 
@@ -331,7 +328,7 @@ describe('the count that may stay', () => {
     expect(gate(measured(), { 'src/a.ts': 15, 'src/c.ts': 1 })).toEqual(['src/c.ts has 0 site(s) under an `as`, where LEFT in scripts/mutation-unmeasured.mjs records 1: lower it']);
   });
 
-  it('says nothing of a file the report does not hold, as the core sweep holds no edge', () => {
+  it('says nothing of a file the report does not hold, as a report of some files holds none of the others', () => {
     expect(gate(measured(), { 'src/a.ts': 15, 'src/cli.ts': 2 })).toEqual([]);
   });
 
@@ -401,15 +398,15 @@ describe('this repository', () => {
     expect(said).toHaveLength(5);
   });
 
-  it('has the count taken after each sweep, of the report that sweep wrote', () => {
+  it('has the count taken after every full run, of the report its shards merged into', () => {
+    // spec-core's workflow uploads the merged report as `mutation-report`,
+    // and this repository's weekly and release run reads it.
     const workflow = readFileSync('.github/workflows/mutation.yml', 'utf8');
-    const reports = [strykerCore.jsonReporter?.fileName, stryker.jsonReporter?.fileName];
-    expect(reports).toEqual(['reports/mutation-core/mutation.json', 'reports/mutation/mutation.json']);
-    for (const report of reports) expect(workflow).toContain(`run: node scripts/mutation-unmeasured.mjs ${report}\n`);
+    expect(workflow).toContain('          name: mutation-report\n          path: ${{ runner.temp }}/report\n');
+    expect(workflow).toContain('        run: node scripts/mutation-unmeasured.mjs "$RUNNER_TEMP/report/merged.json"\n');
   });
 
-  it("keeps this file out of both sweeps, where the sources it reads are Stryker's copies", () => {
-    expect(vitestCore.test?.exclude).toContain('tests/mutation-unmeasured.test.ts');
+  it("keeps this file out of the mutation suite, where the sources it reads are Stryker's copies", () => {
     expect(vitestMutation.test?.exclude).toContain('tests/mutation-unmeasured.test.ts');
   });
 });
