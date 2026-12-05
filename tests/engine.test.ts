@@ -871,8 +871,10 @@ describe('plugins', () => {
     const plan = await engine.planArchive('1', { base: 'main', date: '2026-11-12' });
     expect(read).toEqual([['fedcba9876543210', 'briefs/001_a.md']]);
     expect(asked).toHaveLength(1);
-    expect(asked[0]?.findings).toEqual([]);
-    expect(asked[0]?.warnings.map((f) => [f.rule, f.path, f.paths])).toEqual([['scope-changed', 'src/b.ts', ['src/b.ts']]]);
+    // An error by default, the change is among the refusals the hook is shown.
+    expect(asked[0]?.findings.map((f) => [f.rule, f.severity, f.path, f.paths])).toEqual([['scope-changed', 'error', 'src/b.ts', ['src/b.ts']]]);
+    expect(asked[0]?.warnings).toEqual([]);
+    expect(plan.blocking).toEqual([]);
     expect(plan.warnings.map((f) => [f.rule, f.severity, f.message])).toEqual([
       ['out-of-scope', 'warning', 'the round changed 1 file(s) outside affectedFiles: src/c.ts'],
       ['waived', 'note', 'harness waives scope-changed for src/b.ts: ruling R2 allows it'],

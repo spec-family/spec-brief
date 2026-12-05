@@ -851,7 +851,7 @@ export const RULES: readonly Rule[] = [
   },
   {
     id: 'empty-scope',
-    severity: 'warning',
+    severity: 'error',
     description: 'An active brief names the files its round writes.',
     check: live(({ brief }) => {
       // The field written and left empty, as `new` writes it to be filled: a
@@ -871,7 +871,7 @@ export const RULES: readonly Rule[] = [
   },
   {
     id: 'glob-mistyped',
-    severity: 'warning',
+    severity: 'error',
     description: 'A scope pattern that matches nothing is not one that would match a file with its case ignored, nor a list written as one value.',
     check: live(({ brief, repoFiles }) => {
       if (repoFiles === null) return [];
@@ -978,7 +978,7 @@ export const COLLISION_RULES: readonly RuleInfo[] = [
     description: 'Whether two briefs in one wave can write the same file is decided within the search budget.',
   },
   { id: 'unscoped', severity: 'note', description: 'A brief sharing a wave declares the files it writes.' },
-  { id: 'writes-protected', severity: 'warning', description: 'A brief in a wave does not write what another brief of the wave protects.' },
+  { id: 'writes-protected', severity: 'error', description: 'A brief in a wave does not write what another brief of the wave protects.' },
   { id: 'shared-directory', severity: 'off', description: 'Briefs in one wave do not write into the same directory.' },
   {
     id: 'wave-schedule',
@@ -995,7 +995,7 @@ export const COLLISION_RULES: readonly RuleInfo[] = [
 export const ARCHIVE_RULES: readonly RuleInfo[] = [
   {
     id: 'scope-changed',
-    severity: 'warning',
+    severity: 'error',
     description: "A round leaves its own brief's scope as it started: no pattern dropped from protectedFiles, none added to affectedFiles.",
   },
   {

@@ -157,7 +157,7 @@ describe('placing briefs', () => {
     ]);
   });
 
-  it('reports a cycle through a deferred brief, as lint does, as a warning until round 30, and places the rest all the same', () => {
+  it('reports a cycle through a deferred brief at the configured severity, as lint does, and places the rest all the same', () => {
     const files = {
       [B(4)]: goodBrief({ affectedFiles: '[d]' }),
       [B(5)]: goodBrief({ status: 'deferred', trigger: 'when y', dependsOn: '[6]' }),
@@ -170,7 +170,7 @@ describe('placing briefs', () => {
     expect(s.deferredCycles.map((c) => c.map((b) => b.id))).toEqual([['005', '006', '005']]);
     const cycle = (cfg = config()) => scheduleFindings(corpusOf(files, cfg), schedule(corpusOf(files, cfg))).filter((f) => f.rule === 'dependency-cycle');
     expect(cycle().map((f) => [f.severity, f.file, f.line, f.message])).toEqual([
-      ['warning', B(5), 4, 'dependencies form a cycle, so no wave can hold them: 005 -> 006 -> 005'],
+      ['error', B(5), 4, 'dependencies form a cycle, so no wave can hold them: 005 -> 006 -> 005'],
     ]);
     // Configured lower, it is lower; off, it is not reported.
     expect(cycle(config({ rules: { 'dependency-cycle': 'note' } })).map((f) => f.severity)).toEqual(['note']);

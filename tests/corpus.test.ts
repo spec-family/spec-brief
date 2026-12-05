@@ -179,7 +179,7 @@ describe('the collision matrix', () => {
     expect(report.unscheduled.map((b) => b.id)).toEqual(['006']);
   });
 
-  it('warns of a brief that may write what another brief of its wave protects, on the writer, either way round', () => {
+  it('fails a brief that may write what another brief of its wave protects, on the writer, either way round', () => {
     const corpus = corpusOf({
       'briefs/001_a.md': goodBrief({ wave: '1', affectedFiles: '[src/domain/refund.ts, src/api/**]' }),
       'briefs/002_b.md': goodBrief({ wave: '1', affectedFiles: '[lib/**]', protectedFiles: '[src/domain/**, src/api/schema.ts]' }),
@@ -204,7 +204,7 @@ describe('the collision matrix', () => {
     const found = collisionFindings(corpus, report).filter((f) => f.rule === 'writes-protected');
     expect(found.map((f) => [f.severity, f.file, f.line, f.brief, f.subject, f.message, f.hint])).toEqual([
       [
-        'warning',
+        'error',
         'briefs/001_a.md',
         4,
         '001',
@@ -213,7 +213,7 @@ describe('the collision matrix', () => {
         'run them in different waves, make one depend on the other, or narrow affectedFiles to leave what 002 protects alone',
       ],
       [
-        'warning',
+        'error',
         'briefs/002_b.md',
         4,
         '002',
