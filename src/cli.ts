@@ -44,6 +44,7 @@ import {
   summaryLine,
 } from './report.js';
 import type { Finding } from './types.js';
+import { useColor } from './vendor/spec-core/color/index.js';
 
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
@@ -691,21 +692,10 @@ interface Run {
   readonly cwd: string;
 }
 
-function useColor(values: Values, io: CliIO): boolean {
-  if (flag(values, 'no-color')) return false;
-  if (flag(values, 'color')) return true;
-  const env = io.env ?? process.env;
-  if ((env['NO_COLOR'] ?? '') !== '') return false;
-  // Off for exactly "0" and exactly "false": Node itself and supports-color
-  // read "false" as off, and here it forced colour on. Any other value that
-  // is not empty is on, "FALSE" too, which is the one reading the family's
-  // tools share (spec-core ADR-0005).
-  const force = env['FORCE_COLOR'];
-  if (force !== undefined && force !== '') return force !== '0' && force !== 'false';
-  // A terminal that says it is dumb has asked for no escape sequence, and
-  // Node itself counts one colour for it: the family's tools read it alike.
-  if (env['TERM'] === 'dumb') return false;
-  return (io.stdout ?? process.stdout).isTTY === true;
+/** Whether the run draws colour, as the family decides it (spec-core's `color`). */
+function colorFor(values: Values, io: CliIO): boolean {
+  const asked = flag(values, 'no-color') ? false : flag(values, 'color') ? true : undefined;
+  return useColor({ env: io.env ?? process.env, isTTY: (io.stdout ?? process.stdout).isTTY }, asked);
 }
 
 /** The engine for a run, which asks git nothing where `needsGit` is false and a configuration file names the root. */
@@ -945,7 +935,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), io: 
       },
       err,
       // Read by the pretty format alone: the others have nothing to colour.
-      style: { color: useColor(values, io) },
+      style: { color: colorFor(values, io) },
       format,
       strict: flag(values, 'strict'),
       version: await version(),

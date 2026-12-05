@@ -50,6 +50,25 @@ what a run reports.
   Upgrading: a script that reads `version` from `--format json` reads
   `toolVersion`; one that checks `schemaVersion` accepts 3.
 
+### Changed
+
+- **The `sarif`, `github` and `gitlab` formats are written by spec-core's
+  `report`, and colour is decided by its `color`,** the module every tool of
+  the family moves to. Two things a pipeline can see change. A SARIF log's
+  driver gives `semanticVersion` beside `version`. A finding whose message
+  ends with a full stop and has a hint was written `message.. hint` in all
+  three; it is written `message. hint`. GitLab fingerprints are hashed as
+  before, so no issue reopens, and colour answers as before for every
+  environment.
+- **Two scope patterns are proved apart by spec-core.** Its witness search
+  now asks first what each pattern fixes - the directories its matches lie
+  under, and how its last name starts and ends - and spec-brief's own copy
+  of that question is gone. spec-core reads a pattern's parsed tokens where
+  spec-brief read its text, so it proves more pairs apart: an escaped
+  character, which spec-brief left to the search, is a literal one of the
+  name. A pair the search would have left `collision-undecided` at its
+  budget can now be proved apart, never the other way.
+
 ## 0.15.0
 
 A brief that cannot be read whole no longer passes for one that protects

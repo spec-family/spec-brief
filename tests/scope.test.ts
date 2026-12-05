@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Glob, globWitness, matchGlob, parseGlob, readingIn } from '../src/glob.js';
-import { apart, contradictions, meet, patternsOf, reaches, type Scope, scopeChanges, scopeOf } from '../src/scope.js';
+import { contradictions, meet, patternsOf, reaches, type Scope, scopeChanges, scopeOf } from '../src/scope.js';
 import { brief, goodBrief } from './helpers.js';
 
 /**
@@ -92,7 +92,8 @@ describe('two scopes meeting', () => {
       if (!parsed.ok) throw new Error(parsed.error);
       return parsed.glob;
     };
-    expect(apart(g(x), g(y))).toBe(false);
+    // Nothing either fixes tells them apart: with no budget the search cannot start.
+    expect(globWitness([g(x), g(y)], [], 0).kind).toBe('undecided');
     // Within this budget the two alone are proved apart; with the protection
     // the search is still going when the budget runs out.
     const budget = 200;
@@ -179,6 +180,12 @@ describe('two scopes meeting', () => {
   });
 });
 
+/**
+ * Whether two patterns are proved apart before any search: spec-core asks
+ * what each fixes first, and a search given no budget decides nothing.
+ */
+const apart = (x: Glob, y: Glob): boolean => globWitness([x, y], [], 0).kind === 'none';
+
 describe('two patterns proved apart without a search', () => {
   it('never says two patterns are apart when brute force finds a path both match', () => {
     let seed = 20261112;
@@ -218,7 +225,7 @@ describe('two patterns proved apart without a search', () => {
       seen.unproved += !proved && shared === undefined ? 1 : 0;
     }
     // The corpus reaches every answer: pairs proved apart, pairs that share a path, and pairs left to the search.
-    expect(seen).toEqual({ apart: 462, unproved: 660, sharing: 265 });
+    expect(seen).toEqual({ apart: 479, unproved: 643, sharing: 265 });
   });
 
   it('proves apart by the directories a pattern lies under and by how its last name starts and ends, and by nothing else', () => {
@@ -237,12 +244,14 @@ describe('two patterns proved apart without a search', () => {
     expect(proved('**/*.ts', '**/a.ts')).toBe(false);
     expect(proved('**/{a,b}.ts', '**/c.md')).toBe(true);
     expect(proved('**/{a,b}.ts', '**/a.ts')).toBe(false);
-    // A last name left open: a directory, a brace across directories, a trailing slash, an escape.
+    // A last name left open: a directory, a brace across directories, a trailing slash.
     expect(apart(g('src/a.ts', 'directory'), g('**/b.ts'))).toBe(false);
     expect(proved('{a/x.ts,y}', '**/y')).toBe(false);
     expect(proved('src/', '**/b.ts')).toBe(false);
     expect(proved('src/**', '**/b.ts')).toBe(false);
-    expect(proved('src/a\\*.ts', '**/b.ts')).toBe(false);
+    // An escaped character is a literal one of the name.
+    expect(proved('src/a\\*.ts', '**/b.ts')).toBe(true);
+    expect(proved('src/a\\*.ts', '**/a*.ts')).toBe(false);
     // A pattern as written, spaces around it, is the pattern the parse read.
     expect(proved(' **/a.ts ', '**/a.ts')).toBe(false);
     expect(proved('**/x*y*.ts ', '**/xay.ts')).toBe(false);
