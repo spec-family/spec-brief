@@ -879,6 +879,19 @@ describe('plugins', () => {
       ['out-of-scope', 'warning', 'the round changed 1 file(s) outside affectedFiles: src/c.ts'],
       ['waived', 'note', 'harness waives scope-changed for src/b.ts: ruling R2 allows it'],
     ]);
+    // Lowered to a warning, the change is the warning the hook is shown, and
+    // the only thing it is asked about: out-of-scope is not a plugin's to lift.
+    const lowered = new BriefEngine({ root: '/v', config: { ...DEFAULT_CONFIG, rules: { 'scope-changed': 'warning' } }, configFile: null, fs: new MemoryFileSystem(files), git, plugins: [ruled] });
+    await lowered.load();
+    const lenient = await lowered.planArchive('1', { base: 'main', date: '2026-11-12' });
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.findings).toEqual([]);
+    expect(asked[1]?.warnings.map((f) => [f.rule, f.severity, f.path, f.paths])).toEqual([['scope-changed', 'warning', 'src/b.ts', ['src/b.ts']]]);
+    expect(lenient.warnings.map((f) => [f.rule, f.severity])).toEqual([
+      ['out-of-scope', 'warning'],
+      ['waived', 'note'],
+    ]);
+    read.length = 1;
     // A round named by its commit alone started at the commit's parent.
     await engine.planArchive('1', { commit: 'HEAD', date: '2026-11-12' });
     expect(read[1]).toEqual(['1234567890ab^', 'briefs/001_a.md']);
@@ -887,7 +900,7 @@ describe('plugins', () => {
     const unread = new BriefEngine({ root: '/v', config: DEFAULT_CONFIG, configFile: null, fs: new MemoryFileSystem(files), git: blind, plugins: [ruled] });
     await unread.load();
     expect((await unread.planArchive('1', { base: 'main', date: '2026-11-12' })).warnings.map((f) => f.rule)).toEqual(['out-of-scope']);
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(3);
   });
 
   it('stops the run when a waive hook throws or answers in the wrong shape', async () => {
