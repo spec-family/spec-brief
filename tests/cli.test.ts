@@ -1242,8 +1242,10 @@ describe('lint', () => {
     const json = JSON.parse((await run(root, ['lint', '--format', 'json'])).out) as Record<string, unknown>;
     expect((json['sections'] as { name: string }[]).map((s) => s.name)).toContain('Negative Scope');
     expect(json).toEqual(
-      expect.objectContaining({ tool: 'spec-brief', schemaVersion: 2, command: 'lint', ok: false, checked: 1, summary: { errors: 1, warnings: 0, notes: 0 } }),
+      expect.objectContaining({ tool: 'spec-brief', toolVersion: (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version, schemaVersion: 3, command: 'lint', ok: false, checked: 1, summary: { errors: 1, warnings: 0, notes: 0 } }),
     );
+    expect(Object.keys(json).slice(0, 4)).toEqual(['tool', 'toolVersion', 'schemaVersion', 'command']);
+    expect(json).not.toHaveProperty('version');
     const sarif = JSON.parse((await run(root, ['lint', '--format', 'sarif'])).out) as { runs: { results: unknown[] }[] };
     expect(sarif.runs[0]?.results).toHaveLength(1);
     expect((await run(root, ['lint', '--format', 'github'])).out).toMatch(/^::error file=briefs\/001_a\.md,line=3,title=spec-brief unknown-type::/);
@@ -1767,13 +1769,29 @@ describe('archive and unarchive', () => {
     expect(both).toContain('out-of-scope');
   });
 
-  it('warns of a round that loosened its own brief, from the merge base, and refuses it under --strict', async () => {
+  it('refuses by default a round that loosened its own brief', async () => {
+    const root = dir('cli-archive-scope-refused');
+    initRepo(root);
+    writeTree(root, { '.spec-brief.json': '{}', 'briefs/001_a.md': goodBrief({ affectedFiles: '[src/auth/**]', protectedFiles: '[src/db/schema.ts]' }), 'src/db/schema.ts': 'x\n' });
+    commitAll(root, 'the brief, approved');
+    git(root, 'checkout', '-q', '-b', 'round');
+    writeTree(root, { 'briefs/001_a.md': goodBrief({ affectedFiles: '[src/auth/**]', protectedFiles: '[]' }, '\n- [x] ticked\n'), 'src/db/schema.ts': 'y\n' });
+    commitAll(root, 'the round');
+    const refused = await run(root, ['archive', '1', '--dry-run', '--base', 'main', '--format', 'json']);
+    expect(refused.err).toBe('');
+    expect(refused.code).toBe(EXIT_FAILED);
+    const plan = (JSON.parse(refused.out) as { plan: { blocking: Record<string, unknown>[]; warnings: unknown[] } }).plan;
+    expect(plan.blocking.map((f) => [f['rule'], f['severity'], f['path']])).toEqual([['scope-changed', 'error', 'src/db/schema.ts']]);
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('warns of a round that loosened its own brief where the rule is lowered, from the merge base, and refuses it under --strict', async () => {
     // The configuration in a directory below the top of the work tree: the
     // brief at the merge base is read from there, as every path is.
     const started = goodBrief({ affectedFiles: '[src/auth/**]', protectedFiles: '[src/db/schema.ts]' });
     const root = dir('cli-archive-scope-changed');
     initRepo(root);
-    writeTree(root, { 'app/.spec-brief.json': '{}', 'app/briefs/001_a.md': started, 'app/src/db/schema.ts': 'x\n', 'app/src/auth/a.ts': 'x\n' });
+    writeTree(root, { 'app/.spec-brief.json': JSON.stringify({ rules: { 'scope-changed': 'warning' } }), 'app/briefs/001_a.md': started, 'app/src/db/schema.ts': 'x\n', 'app/src/auth/a.ts': 'x\n' });
     commitAll(root, 'the brief, approved');
     git(root, 'checkout', '-q', '-b', 'round');
     writeTree(root, { 'app/briefs/001_a.md': goodBrief({ affectedFiles: '[src/auth/**]', protectedFiles: '[]' }, '\n- [x] ticked\n'), 'app/src/db/schema.ts': 'y\n' });

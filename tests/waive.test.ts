@@ -114,14 +114,16 @@ describe('a round that changed the scope it runs under', () => {
 
   interface Options {
     readonly strict?: boolean;
-    readonly rules?: Record<string, string>;
+    readonly rules?: Record<string, string> | null;
     readonly before?: string | null;
     readonly revision?: string;
     readonly paths?: readonly string[];
   }
 
+  // The rule is an error by default, which refuses; most cases here read
+  // what it reports, so they lower it to a warning, which archives.
   function plan(now: string, options: Options = {}): Plan {
-    const corpus = corpusOf({ [A]: now }, options.rules === undefined ? undefined : config({ rules: options.rules }));
+    const corpus = corpusOf({ [A]: now }, options.rules === null ? undefined : config({ rules: options.rules ?? { 'scope-changed': 'warning' } }));
     const paths = options.paths ?? ['src/db/schema.ts', 'src/api/b.ts', 'src/auth/a.ts', 'lib/x.ts', A];
     return planArchive(corpus, corpus.briefs[0]!, {
       date: '2026-11-12',
@@ -156,13 +158,19 @@ describe('a round that changed the scope it runs under', () => {
     expect(off.warnings.map((f) => [f.rule, f.paths])).toEqual([['out-of-scope', ['src/db/schema.ts']]]);
   });
 
-  it('refuses under --strict, and where the configuration makes it an error', () => {
+  it('refuses by default, under --strict, and where the configuration makes it an error', () => {
     expect(plan(loosened, { strict: true }).blocking.map((f) => [f.rule, f.severity])).toEqual([
       ['out-of-scope', 'error'],
       ['scope-changed', 'error'],
       ['scope-changed', 'error'],
     ]);
     expect(plan(loosened, { rules: { 'scope-changed': 'error' } }).blocking.map((f) => f.rule)).toEqual(['scope-changed', 'scope-changed']);
+    const unconfigured = plan(loosened, { rules: null });
+    expect(unconfigured.blocking.map((f) => [f.rule, f.severity, f.path])).toEqual([
+      ['scope-changed', 'error', 'src/db/schema.ts'],
+      ['scope-changed', 'error', 'src/api/**'],
+    ]);
+    expect(unconfigured.warnings.map((f) => f.rule)).toEqual(['out-of-scope']);
   });
 
   it('says nothing of ticks, ruling rows or any edit of the brief but its scope, nor of a scope narrowed', () => {

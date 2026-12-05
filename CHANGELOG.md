@@ -11,6 +11,45 @@ release that can turn a run red. This is the family's policy, recorded in
 releases up to 0.2.7 came before it, and several of their patches changed
 what a run reports.
 
+## Unreleased
+
+### Breaking
+
+- **`empty-scope`, `glob-mistyped` and `writes-protected` are errors.** They
+  were warnings in 0.15.0, which failed a run only under `--strict`: an
+  active brief whose `affectedFiles` is written and empty, a scope pattern
+  that matches nothing as written and would with its case ignored or is a
+  list written as one value, and a brief that may write what another of its
+  wave protects now fail `lint` and `matrix` without it. Run over six
+  repositories that use spec-brief, none of the three found anything to
+  report, so no run there turns red.
+  Upgrading: fix what each reports, or keep it a warning with
+  `"rules": { "empty-scope": "warning" }` (and the same for the others) in
+  `.spec-brief.json`.
+- **`scope-changed` is an error, and refuses the archival.** A round that
+  dropped a pattern from its own brief's `protectedFiles`, or added one to
+  its `affectedFiles`, was archived with a warning; it is now refused, as a
+  protected file changed is, unless a plugin waives it by the pattern. A
+  plugin's `waive` hook now finds it among `findings`, the refusals, and in
+  `warnings` only where the configuration lowers the rule.
+  Upgrading: restore the scope the round started with, have the person who
+  approved the brief rule on the change (spec-harness `escalate`), or keep it
+  a warning with `"rules": { "scope-changed": "warning" }`.
+- **`schedule` reports a dependency cycle through a deferred brief at the
+  rule's severity**, an error by default, as `lint` does; 0.15.0 lowered it
+  to a warning. The cycle's briefs are placed as before.
+  Upgrading: remove the dependency that is not real, or set
+  `"rules": { "dependency-cycle": "warning" }`.
+- **Every JSON document writes `toolVersion`, and no longer `version`;
+  `schemaVersion` is 3.** spec-core's ADR-0005 (amended 2026-11-12) gives the
+  family one envelope - `tool`, `toolVersion`, `schemaVersion`, `command` -
+  where `version` meant the tool's release in two tools and the document's
+  version in a third. The round-29 step that wrote both was skipped here, so
+  the field is renamed in one release. Nothing else in any document changes.
+  spec-harness 0.26.0 already reads `schemaVersion` 3.
+  Upgrading: a script that reads `version` from `--format json` reads
+  `toolVersion`; one that checks `schemaVersion` accepts 3.
+
 ## 0.15.0
 
 A brief that cannot be read whole no longer passes for one that protects

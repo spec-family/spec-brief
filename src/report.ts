@@ -35,9 +35,11 @@ export const FORMATS: readonly Format[] = ['pretty', 'json', 'sarif', 'github', 
  * briefs, with every pair of patterns that meets and a witness that is always
  * a file; a shared-directory entry lists its directories; and deferred briefs,
  * and the briefs waiting on them, leave `waves[].briefs` for `deferred` and
- * `waiting`.
+ * `waiting`. 3: the tool's version is `toolVersion`, and `version` is gone, as
+ * spec-core's ADR-0005 (amended 2026-11-12) has every tool of the family write
+ * it.
  */
-export const JSON_SCHEMA_VERSION = 2;
+export const JSON_SCHEMA_VERSION = 3;
 
 export interface Style {
   readonly color: boolean;
@@ -90,8 +92,8 @@ export function prettyFindings(findings: readonly Finding[], style: Style, headi
   return out.join('\n');
 }
 
-export function jsonDocument(command: string, version: string, body: Record<string, unknown>): string {
-  return `${JSON.stringify({ tool: 'spec-brief', version, schemaVersion: JSON_SCHEMA_VERSION, command, ...body }, null, 2)}\n`;
+export function jsonDocument(command: string, toolVersion: string, body: Record<string, unknown>): string {
+  return `${JSON.stringify({ tool: 'spec-brief', toolVersion, schemaVersion: JSON_SCHEMA_VERSION, command, ...body }, null, 2)}\n`;
 }
 
 export function findingJson(f: Finding): Record<string, unknown> {

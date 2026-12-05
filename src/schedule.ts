@@ -25,7 +25,7 @@ import { readingIn, WITNESS_BUDGET } from './glob.js';
 import { configuredSeverity } from './lint.js';
 import { meet, type Overlap, type Scope, scopeOf, witnessText } from './scope.js';
 import { encodeLike } from './text.js';
-import type { Finding, Severity } from './types.js';
+import type { Finding } from './types.js';
 
 export interface ScheduleOptions {
   /** The files the tree holds, which say whether a literal path is a file or a directory. */
@@ -256,16 +256,13 @@ export function scheduleFindings(corpus: Corpus, s: Schedule): Finding[] {
   const findings: Finding[] = [];
   const cycle = configuredSeverity(corpus, 'dependency-cycle');
   if (cycle !== null) {
-    // A cycle through deferred work was left out, and the run passed what
-    // lint fails. It is a warning here until round 30: the exit code of a
-    // schedule that ran clean before does not change in the freeze.
-    const lenient: Severity = cycle === 'error' ? 'warning' : cycle;
-    const told = (c: readonly Brief[], severity: Severity): [readonly Brief[], Severity] => [c, severity];
-    for (const [members, severity] of [...s.cycles.map((c) => told(c, cycle)), ...s.deferredCycles.map((c) => told(c, lenient))]) {
+    // A cycle through deferred work is left out of the waves, and is still
+    // the cycle lint fails: reported at the rule's severity, as any other.
+    for (const members of [...s.cycles, ...s.deferredCycles]) {
       const start = members[0] as Brief;
       findings.push({
         rule: 'dependency-cycle',
-        severity,
+        severity: cycle,
         message: `dependencies form a cycle, so no wave can hold them: ${members.map(label).join(' -> ')}`,
         file: start.file,
         line: lineOfField(start, 'dependsOn') + 1,

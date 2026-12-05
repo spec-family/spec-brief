@@ -808,12 +808,12 @@ describe('scopes', () => {
     expect(braced.map((f) => `${f.rule}: ${f.message}`)).toEqual(['glob-matches-nothing: "{src/newmod/,docs/new.md}" in affectedFiles matches no file in the tree']);
   });
 
-  it('warns of an active brief whose affectedFiles is written and empty, and of no other', async () => {
+  it('fails an active brief whose affectedFiles is written and empty, and no other', async () => {
     const found = await findings({ [A]: goodBrief({ affectedFiles: '[]', protectedFiles: '[src/db/**]' }) });
     expect(found.map((f) => [f.rule, f.severity, f.line, f.message, f.hint])).toEqual([
       [
         'empty-scope',
-        'warning',
+        'error',
         3,
         'names no affectedFiles, so nothing bounds what its round writes, and no check can place it beside another brief',
         'list the files the round writes, as globs from the repository root: affectedFiles: [src/auth/**]',
@@ -830,18 +830,18 @@ describe('scopes', () => {
     expect(await rulesHit({ [A]: goodBrief({ affectedFiles: '[a' }) })).toEqual(['field@3']);
   });
 
-  it('warns of a pattern that matches nothing but would with its case ignored, or is a list written as one value', async () => {
+  it('fails a pattern that matches nothing but would with its case ignored, or is a list written as one value', async () => {
     const tree = ['src/loans.js', 'src/Api/Handler.ts', 'docs/x.md'];
     const said = async (front: Record<string, string>): Promise<string[]> =>
       (await findings({ [A]: goodBrief(front) }, config(), tree)).map((f) => `${f.rule}@${f.line} ${f.severity}: ${f.message} | ${f.hint ?? ''}`);
     expect(await said({ affectedFiles: '[docs/x.md]', protectedFiles: '[src/Loans.js]' })).toEqual([
-      'glob-mistyped@4 warning: "src/Loans.js" in protectedFiles matches no file in the tree, and with its case ignored matches src/loans.js | write it as the tree spells it: git, Linux and every check compare paths by case, so as written it protects nothing',
+      'glob-mistyped@4 error: "src/Loans.js" in protectedFiles matches no file in the tree, and with its case ignored matches src/loans.js | write it as the tree spells it: git, Linux and every check compare paths by case, so as written it protects nothing',
     ]);
     expect(await said({ affectedFiles: '[src/api/**]' })).toEqual([
-      'glob-mistyped@3 warning: "src/api/**" in affectedFiles matches no file in the tree, and with its case ignored matches src/Api/Handler.ts | write it as the tree spells it: git, Linux and every check compare paths by case, so as written it puts nothing in the scope',
+      'glob-mistyped@3 error: "src/api/**" in affectedFiles matches no file in the tree, and with its case ignored matches src/Api/Handler.ts | write it as the tree spells it: git, Linux and every check compare paths by case, so as written it puts nothing in the scope',
     ]);
     expect(await said({ affectedFiles: '[docs/x.md]', protectedFiles: "'src/loans.js, docs/x.md'" })).toEqual([
-      'glob-mistyped@4 warning: "src/loans.js, docs/x.md" in protectedFiles is one pattern with a comma in it, and matches no file in the tree | write a list, one pattern to an item: protectedFiles: [src/loans.js, docs/x.md]; as written it protects nothing',
+      'glob-mistyped@4 error: "src/loans.js, docs/x.md" in protectedFiles is one pattern with a comma in it, and matches no file in the tree | write a list, one pattern to an item: protectedFiles: [src/loans.js, docs/x.md]; as written it protects nothing',
     ]);
     // A comma inside braces is the glob's own; a pattern that matches as written is never mistyped.
     expect(await said({ affectedFiles: '["{src,docs}/**"]', protectedFiles: '["docs/{x,y}.md", src/loans.js]' })).toEqual([]);
@@ -851,7 +851,7 @@ describe('scopes', () => {
     ]);
     // A directory in another case is mistyped, not a file meant for a directory.
     expect(await said({ affectedFiles: '[src/api]' })).toEqual([
-      'glob-mistyped@3 warning: "src/api" in affectedFiles matches no file in the tree, and with its case ignored matches src/Api/Handler.ts | write it as the tree spells it: git, Linux and every check compare paths by case, so as written it puts nothing in the scope',
+      'glob-mistyped@3 error: "src/api" in affectedFiles matches no file in the tree, and with its case ignored matches src/Api/Handler.ts | write it as the tree spells it: git, Linux and every check compare paths by case, so as written it puts nothing in the scope',
     ]);
     // Without a tree nothing is known to be missing from it.
     expect(await findings({ [A]: goodBrief({ protectedFiles: '[src/Loans.js]' }) })).toEqual([]);

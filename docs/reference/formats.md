@@ -21,7 +21,7 @@ Each gives `npx` the package's [full name](../../README.md#names) and `--no-inst
 | `github` | Workflow commands, which annotate the pull request with no upload and no permission: errors and warnings, and notes under `--verbose` ([below](#github)). |
 | `sarif` | SARIF 2.1.0, for code-scanning upload. |
 | `gitlab` | A GitLab Code Quality report - an array of `{ description, check_name, fingerprint, severity, location: { path, lines: { begin } } }` - for a merge request to show. |
-| `json` | A versioned document for anything else: `schemaVersion` changes when a field changes meaning, and is 2 since a collision became a pair of briefs rather than a pair of patterns. |
+| `json` | A versioned document for anything else, in the family's envelope: `tool` (`spec-brief`), `toolVersion` (the release that wrote it), `schemaVersion` and `command`, then the command's own fields. `schemaVersion` changes when a field is removed, renamed or changes meaning. It is 3 since `version`, the tool's release, was removed for `toolVersion`, and was 2 since a collision became a pair of briefs rather than a pair of patterns. |
 
 ## GitHub
 
