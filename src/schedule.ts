@@ -171,10 +171,12 @@ export function schedule(corpus: Corpus, options: ScheduleOptions = {}): Schedul
   const pending = [...briefs];
   // Kahn's order, taking the least id whose dependencies are all placed. A
   // brief waiting on a deferred one, or on a cycle, is never taken.
+  // The brief is taken out as it is found, in one expression: a find with a
+  // removal after it finds the same brief again where the removal is gone.
   for (;;) {
-    const next = pending.find((b) => (dependencies.get(b) as Brief[]).every((d) => waveOf.has(d)));
-    if (next === undefined) break;
-    pending.splice(pending.indexOf(next), 1);
+    const at = pending.findIndex((b) => (dependencies.get(b) as Brief[]).every((d) => waveOf.has(d)));
+    if (at < 0) break;
+    const next = pending.splice(at, 1)[0]!;
     let after: Placement['after'] = null;
     for (const dependency of dependencies.get(next) as Brief[]) {
       const wave = waveOf.get(dependency) as number;

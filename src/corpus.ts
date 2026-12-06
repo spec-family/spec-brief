@@ -186,13 +186,11 @@ export function dependencyCycles(corpus: Corpus): Brief[][] {
       }
     }
     if (low.get(v) === index.get(v)) {
-      const component: Brief[] = [];
-      for (;;) {
-        const w = stack.pop() as Brief;
-        onStack.delete(w);
-        component.push(w);
-        if (w === v) break;
-      }
+      // The component is the brief and everything pushed after it, taken at
+      // once: a loop that pops to the brief runs on past an empty stack where
+      // the brief was never pushed.
+      const component = stack.splice(stack.lastIndexOf(v));
+      for (const w of component) onStack.delete(w);
       if (component.length > 1) components.push(component);
     }
   };
@@ -222,22 +220,23 @@ export function cycleSubject(cycle: readonly Brief[]): string {
  * and lead nowhere.
  */
 function cyclePath(start: Brief, edges: ReadonlyMap<Brief, Brief[]>): Brief[] {
-  const previous = new Map<Brief, Brief>();
-  const queue: Brief[] = [start];
-  // Ends by construction: a component of two or more always leads back to its start.
+  // Each brief is queued with the way to it, so the way back is read, never
+  // walked: a walk back through a record of where each brief came from runs
+  // on without end where the record is missing one.
+  const queue: Brief[][] = [[start]];
+  const reached = new Set<Brief>();
+  // Ends by construction: a component of two or more always leads back to its
+  // start, and each brief is queued once, so the queue holds the way back
+  // before it runs out.
   for (let head = 0; ; head += 1) {
-    const node = queue[head] as Brief;
-    for (const next of edges.get(node) as Brief[]) {
-      if (next === start) {
-        const path: Brief[] = [start];
-        // Every brief queued was reached from the start, so the walk back ends there.
-        for (let at = node; at !== start; at = previous.get(at) as Brief) path.splice(1, 0, at);
-        return [...path, start];
-      }
-      if (!previous.has(next)) {
-        previous.set(next, node);
-        queue.push(next);
-      }
+    const path = queue[head]!;
+    for (const next of edges.get(path[path.length - 1]!)!) {
+      if (next === start) return [...path, start];
+      // mutation-equivalent next-line ConditionalExpression `reached.has(next)` -> `false`: a brief queued twice is a longer search for the same shortest way back
+      if (reached.has(next)) continue;
+      // mutation-equivalent next-line CallExpression `reached.add(next);` -> `;`: a brief queued twice is a longer search for the same shortest way back
+      reached.add(next);
+      queue.push([...path, next]);
     }
   }
 }

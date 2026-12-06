@@ -108,6 +108,15 @@ what a run reports.
   every leg again; a push to main no longer ends the CI run of the push
   before it (ADR-0010, amended 2026-12-06). A tag pushed before that run is
   listed waits ten minutes for it, rather than fail. Development only.
+- **Three loops end under every mutant.** Tarjan's components took a
+  brief off the stack until they met it, the cycle's path walked back
+  through a record of where each brief came from, and the schedule found
+  the next brief and took it out apart: a mutant that removed the push,
+  the record or the removal ran on until Stryker's clock called a
+  Timeout. A component is taken with one `splice`, the path is queued with
+  each brief, and the schedule takes the brief out as it finds it; the
+  three mutants are fast kills and leave `mutation-baseline.json`.
+  Development only.
 
 ## 0.15.0
 
