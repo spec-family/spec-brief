@@ -66,6 +66,16 @@ what a run reports.
   Upgrading: write the two names in one case, or set `"collision-case":
   "off"` in `.spec-brief.json`.
 
+- **`other-scope-changed`, a warning: a round that changed another brief's
+  scope.** `archive` left every brief out of its scope checks, so a round
+  that rewrote another active or deferred brief's `affectedFiles` or
+  `protectedFiles` said nothing. Each such change, wider or narrower, is now
+  a finding on the brief archived, naming the other brief, the field and the
+  pattern; a draft is left out. No plugin waives it, and `--strict` refuses
+  it (ADR-0004, amended 2026-12-06).
+  Upgrading: restore the other brief's scope, or have its approver rule on
+  the change; `"other-scope-changed": "off"` silences it.
+
 ### Changed
 
 - **The `sarif`, `github` and `gitlab` formats are written by spec-core's

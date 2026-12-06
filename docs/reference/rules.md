@@ -42,6 +42,7 @@ What `lint`, `matrix`, `schedule` and `archive` report, by rule, with the severi
 | `shared-directory` | off | Two briefs in one wave writing into the same directory (`matrix`). |
 | `wave-schedule` | error | A brief with no wave, or a declared wave that does not hold - a collision in it, a dependency out of order - with the wave `schedule` computes and why (`schedule`). A declared wave that holds and is not the computed one is a note. |
 | `scope-changed` | error | A pattern the round dropped from its own brief's `protectedFiles`, or added to its `affectedFiles`, since the merge base, with the files it let through (`archive`). Only the scope fields are compared, by what they cover. As an error it refuses the archival, which a plugin may waive by the pattern; a warning before 0.16. |
+| `other-scope-changed` | warning | A change the round made to the scope of another brief that is active or deferred, since the revision the round started from: a pattern dropped from or added to its `affectedFiles` or `protectedFiles`, wider or narrower (`archive`, on the brief archived). No plugin waives it; `--strict` refuses it, as every archive warning. |
 | `scope-unmeasured` | warning | A brief with a scope archived without the files its round changed, so nothing checked the scope (`archive`). |
 | `stale-link` | warning | Links in live briefs left pointing where a brief used to be, when `archiving.rewriteLinks` is off (`archive`, `unarchive`). |
 <!-- rules:end -->

@@ -458,6 +458,7 @@ export class BriefEngine {
     let dirty: string[] | undefined;
     let pr: PullRequest | undefined;
     let before: ArchiveRequest['before'];
+    let others: ArchiveRequest['others'];
     if (git !== null) {
       const revision = options.commit ?? (base === undefined ? undefined : 'HEAD');
       if (revision !== undefined) {
@@ -485,7 +486,15 @@ export class BriefEngine {
           // The brief as the round found it, where the changes are measured
           // from: the merge base, or the commit's parent, as `changes` reads it.
           const revision = from ?? `${commit.sha}^`;
-          if (git.fileAt !== undefined) before = { revision, text: await git.fileAt(revision, brief.file) };
+          if (git.fileAt !== undefined) {
+            const fileAt = git.fileAt.bind(git);
+            before = { revision, text: await fileAt(revision, brief.file) };
+            // The other live briefs the round changed, as it found them; the
+            // planner decides which of them hold a scope that was promised.
+            const touched = new Set(changes.map((c) => c.path));
+            const changed = this.corpus.live.filter((b) => b !== brief && touched.has(b.file));
+            others = await Promise.all(changed.map(async (b) => ({ file: b.file, text: await fileAt(revision, b.file) })));
+          }
         }
       }
       // With neither a commit nor a base, nothing was read, and the planner
@@ -510,6 +519,7 @@ export class BriefEngine {
       findings,
       documents,
       before,
+      others,
       repoFiles,
     });
     return this.waive(plan, base ?? null, commit?.sha ?? null, options.strict === true);

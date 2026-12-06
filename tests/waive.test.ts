@@ -261,3 +261,66 @@ describe('a round that changed the scope it runs under', () => {
     expect(applyWaivers(p, [{ plugin: 'p', waiver: { rule: 'out-of-scope', path: 'lib/x.ts', reason: 'r' } }])).toEqual(p);
   });
 });
+
+describe('a round that changed the scope of another brief', () => {
+  const A = 'briefs/001_a.md';
+  const B = 'briefs/002_b.md';
+  const BASE = 'fedcba9876543210fedcba9876543210fedcba98';
+  const own = goodBrief({ affectedFiles: '[src/a/**]' });
+  const found = goodBrief({ affectedFiles: '[src/b/**]', protectedFiles: '[src/b/schema.ts]' });
+
+  function plan(other: string, options: { text?: string | null; strict?: boolean; rules?: Record<string, string>; others?: boolean } = {}): Plan {
+    const corpus = corpusOf({ [A]: own, [B]: other }, options.rules === undefined ? undefined : config({ rules: options.rules }));
+    return planArchive(corpus, corpus.briefs[0]!, {
+      date: '2026-12-06',
+      changes: [A, B, 'src/a/x.ts'].map((path) => ({ path, insertions: 1, deletions: 0 })),
+      strict: options.strict,
+      before: { revision: BASE, text: own },
+      ...(options.others === false ? {} : { others: [{ file: B, text: options.text === undefined ? found : options.text }] }),
+    });
+  }
+
+  it('warns of each change, wider and narrower, on the brief archived, naming the other brief, the field and the pattern', () => {
+    const p = plan(goodBrief({ affectedFiles: '[src/b/**, lib/**]', protectedFiles: '[src/b/v2/**]' }));
+    expect(p.blocking).toEqual([]);
+    expect(table(p.warnings)).toEqual([
+      `1 warning other-scope-changed: the round changed another brief's scope: 002's protectedFiles no longer covers "src/b/schema.ts", as it did at fedcba9 | a round does not change the scope another round runs under: restore protectedFiles in ${B} as fedcba9 has it, or have the person who approved 002 rule on the change`,
+      `1 warning other-scope-changed: the round changed another brief's scope: 002's affectedFiles covers "lib/**", which it did not at fedcba9 | a round does not change the scope another round runs under: restore affectedFiles in ${B} as fedcba9 has it, or have the person who approved 002 rule on the change`,
+      `1 warning other-scope-changed: the round changed another brief's scope: 002's protectedFiles covers "src/b/v2/**", which it did not at fedcba9 | a round does not change the scope another round runs under: restore protectedFiles in ${B} as fedcba9 has it, or have the person who approved 002 rule on the change`,
+    ]);
+    expect(p.warnings.map((f) => [f.file, f.subject])).toEqual([
+      [A, '002 protectedFiles: src/b/schema.ts'],
+      [A, '002 affectedFiles: lib/**'],
+      [A, '002 protectedFiles: src/b/v2/**'],
+    ]);
+    // Narrowed by dropping a pattern it wrote.
+    expect(table(plan(goodBrief({ affectedFiles: '[src/b/x.ts]', protectedFiles: '[src/b/schema.ts]' })).warnings)).toEqual([
+      expect.stringContaining(`002's affectedFiles no longer covers "src/b/**", as it did at fedcba9`),
+    ]);
+    // A scope that bounds nothing any more, and one that bounds where it bounded nothing.
+    expect(table(plan(goodBrief({ protectedFiles: '[src/b/schema.ts]' })).warnings)).toEqual([
+      expect.stringContaining("002's affectedFiles no longer bounds its round: it names no pattern that can be read, and named some at fedcba9"),
+    ]);
+    expect(table(plan(found, { text: goodBrief({ protectedFiles: '[src/b/schema.ts]' }) }).warnings)).toEqual([
+      expect.stringContaining("002's affectedFiles bounds its round, where at fedcba9 it named no pattern that can be read"),
+    ]);
+  });
+
+  it('says nothing of a scope rewritten to say the same, of a draft, of a brief the round wrote, or of one not given', () => {
+    expect(plan(goodBrief({ affectedFiles: '[src/b/*, src/b/**]', protectedFiles: '["src/b/schema.ts"]' })).warnings).toEqual([]);
+    const wider = goodBrief({ affectedFiles: '[src/b/**, lib/**]', protectedFiles: '[src/b/schema.ts]' });
+    expect(plan(goodBrief({ status: 'draft', affectedFiles: '[lib/**]' })).warnings).toEqual([]);
+    expect(plan(wider, { text: null }).warnings).toEqual([]);
+    expect(plan(wider, { others: false }).warnings).toEqual([]);
+    // Deferred is a promise too.
+    expect(plan(goodBrief({ status: 'deferred', affectedFiles: '[src/b/**, lib/**]', protectedFiles: '[src/b/schema.ts]' })).warnings.map((f) => f.rule)).toEqual(['other-scope-changed']);
+  });
+
+  it('refuses under --strict, as every archive warning does, and says nothing when the rule is off; no plugin lifts it', () => {
+    const wider = goodBrief({ affectedFiles: '[src/b/**, lib/**]', protectedFiles: '[src/b/schema.ts]' });
+    expect(plan(wider, { strict: true }).blocking.map((f) => [f.rule, f.severity])).toEqual([['other-scope-changed', 'error']]);
+    expect(plan(wider, { rules: { 'other-scope-changed': 'off' } }).warnings).toEqual([]);
+    expect(plan(wider, { rules: { 'other-scope-changed': 'error' } }).blocking.map((f) => f.rule)).toEqual(['other-scope-changed']);
+    expect(WAIVABLE).not.toContain('other-scope-changed');
+  });
+});

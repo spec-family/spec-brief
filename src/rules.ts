@@ -1004,6 +1004,11 @@ export const ARCHIVE_RULES: readonly RuleInfo[] = [
     description: "A round leaves its own brief's scope as it started: no pattern dropped from protectedFiles, none added to affectedFiles.",
   },
   {
+    id: 'other-scope-changed',
+    severity: 'warning',
+    description: 'A round leaves the scope of every other active or deferred brief as it found it.',
+  },
+  {
     id: 'scope-unmeasured',
     severity: 'warning',
     description: 'A brief that declares a scope is archived against the changes its round made.',
