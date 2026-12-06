@@ -903,6 +903,44 @@ describe('plugins', () => {
     expect(asked).toHaveLength(3);
   });
 
+  it('reads each other live brief the round changed as the round found it, and warns of a scope it changed', async () => {
+    const found = goodBrief({ affectedFiles: '[src/b/**]' });
+    const read: string[][] = [];
+    const git: Git = {
+      commit: () => Promise.resolve({ sha: '1234567890ab', author: 'A', date: '' }),
+      mergeBase: () => Promise.resolve('fedcba9876543210'),
+      changes: () => Promise.resolve(['briefs/001_a.md', 'briefs/002_b.md', 'briefs/003_c.md', 'src/a.ts'].map((path) => ({ path, insertions: 1, deletions: 0 }))),
+      fileAt: (revision, path) => {
+        read.push([revision, path]);
+        return Promise.resolve(path === 'briefs/001_a.md' ? goodBrief({ affectedFiles: '[src/a.ts]' }) : found);
+      },
+      dirty: () => Promise.resolve([]),
+      files: () => Promise.resolve(['src/a.ts']),
+      remoteUrl: () => Promise.resolve(null),
+    };
+    const files = {
+      'briefs/001_a.md': goodBrief({ affectedFiles: '[src/a.ts]' }),
+      'briefs/002_b.md': goodBrief({ affectedFiles: '[src/b/**, lib/**]' }),
+      'briefs/003_c.md': goodBrief({ affectedFiles: '[src/c/**]' }),
+      'briefs/004_d.md': goodBrief({ affectedFiles: '[src/d/**]' }),
+    };
+    const engine = new BriefEngine({ root: '/v', config: DEFAULT_CONFIG, configFile: null, fs: new MemoryFileSystem(files), git, plugins: [] });
+    await engine.load();
+    const plan = await engine.planArchive('1', { base: 'main', date: '2026-12-06' });
+    // The brief archived, then each other the round changed; never one it did not.
+    expect(read).toEqual([
+      ['fedcba9876543210', 'briefs/001_a.md'],
+      ['fedcba9876543210', 'briefs/002_b.md'],
+      ['fedcba9876543210', 'briefs/003_c.md'],
+    ]);
+    expect(plan.blocking).toEqual([]);
+    expect(plan.warnings.map((f) => [f.rule, f.subject])).toEqual([
+      ['other-scope-changed', '002 affectedFiles: lib/**'],
+      ['other-scope-changed', '003 affectedFiles: src/c/**'],
+      ['other-scope-changed', '003 affectedFiles: src/b/**'],
+    ]);
+  });
+
   it('stops the run when a waive hook throws or answers in the wrong shape', async () => {
     const git: Git = {
       commit: () => Promise.resolve({ sha: '1234567890ab', author: 'A', date: '' }),

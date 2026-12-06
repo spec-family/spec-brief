@@ -67,6 +67,7 @@ describe('the rule catalogue', () => {
       'shared-directory': 'off',
       'wave-schedule': 'error',
       'scope-changed': 'error',
+      'other-scope-changed': 'warning',
       'scope-unmeasured': 'warning',
       'stale-link': 'warning',
     });

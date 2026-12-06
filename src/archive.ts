@@ -60,6 +60,13 @@ export interface ArchiveRequest {
    * own scope is not compared with what the round started from.
    */
   readonly before?: { readonly revision: string; readonly text: string | null } | undefined;
+  /**
+   * The other live briefs the round changed, as that revision has each:
+   * `text` is `null` for one it does not hold, which the round wrote. Each
+   * that is active or deferred is compared with its scope as the round found
+   * it; one not given is not.
+   */
+  readonly others?: readonly { readonly file: string; readonly text: string | null }[] | undefined;
   /** The files of the tree, which decide whether a literal scope pattern names a directory. */
   readonly repoFiles?: readonly string[] | null | undefined;
   /** Uncommitted paths, when the working tree was read. */
@@ -215,6 +222,61 @@ function scopeChangedFindings(corpus: Corpus, brief: Brief, request: ArchiveRequ
       path: pattern,
       paths,
     };
+  });
+}
+
+/** What a change to another brief's scope says, and which way it moved: `looser` from the scope the round found to the one it left, `narrower` the other way. */
+export function otherChangeMessage(other: string, change: ScopeChange, at: string, looser: boolean): string {
+  const { field, pattern, undecided } = change;
+  if (pattern === '**') {
+    return looser
+      ? `${other}'s affectedFiles no longer bounds its round: it names no pattern that can be read, and named some at ${at}`
+      : `${other}'s affectedFiles bounds its round, where at ${at} it named no pattern that can be read`;
+  }
+  // A protection the found scope had and the left one does not cover was dropped; read the other way, added.
+  const lost = (field === 'protectedFiles') === looser;
+  if (undecided) {
+    return lost
+      ? `whether ${other}'s ${field} still covers "${pattern}", as it did at ${at}, is undecided: the search met its budget`
+      : `whether ${other}'s ${field} covered "${pattern}" at ${at} is undecided: the search met its budget`;
+  }
+  return lost ? `${other}'s ${field} no longer covers "${pattern}", as it did at ${at}` : `${other}'s ${field} covers "${pattern}", which it did not at ${at}`;
+}
+
+/**
+ * Where the round changed the scope of another brief that is active or
+ * deferred: its round was approved with that scope, and this one changed
+ * what it was promised. Both ways count, wider and narrower, and each
+ * change is a finding on the brief archived, naming the other brief, the
+ * field and the pattern. A draft is left out: its scope is no promise yet,
+ * and a round often writes the next brief's draft.
+ */
+function otherScopeFindings(corpus: Corpus, brief: Brief, request: ArchiveRequest, severity: Severity): Finding[] {
+  const revision = request.before?.revision;
+  const others = request.others;
+  if (revision === undefined || others === undefined) return [];
+  const at = revision.endsWith('^') ? `${revision.slice(0, 7)}^` : revision.slice(0, 7);
+  const reading = readingIn(request.repoFiles ?? null);
+  return others.flatMap(({ file, text }) => {
+    const now = corpus.live.find((b) => b.file === file && b !== brief && (b.status === 'active' || b.status === 'deferred'));
+    if (now === undefined || text === null) return [];
+    const found = scopeOf(parseBrief(file, text, corpus.config, now.phase), reading);
+    const left = scopeOf(now, reading);
+    const name = now.id ?? now.name;
+    return [
+      ...scopeChanges(found, left).map((change) => ({ change, looser: true })),
+      ...scopeChanges(left, found).map((change) => ({ change, looser: false })),
+    ].map(({ change, looser }) => ({
+      ...problem(
+        brief,
+        'other-scope-changed',
+        severity,
+        1,
+        `the round changed another brief's scope: ${otherChangeMessage(name, change, at, looser)}`,
+        `a round does not change the scope another round runs under: restore ${change.field} in ${file} as ${at} has it, or have the person who approved ${name} rule on the change`,
+      ),
+      subject: `${name} ${change.field}: ${change.pattern}`,
+    }));
   });
 }
 
@@ -631,6 +693,8 @@ export function planArchive(corpus: Corpus, brief: Brief, request: ArchiveReques
     (request.strict === true ? blocking : warnings).push(finding);
   }
   for (const finding of scopeChanged) place(finding, request.strict === true, blocking, warnings);
+  const otherSeverity = configuredSeverity(corpus, 'other-scope-changed');
+  if (otherSeverity !== null) for (const finding of otherScopeFindings(corpus, brief, request, otherSeverity)) place(finding, request.strict === true, blocking, warnings);
   const scopeSeverity = configuredSeverity(corpus, 'scope-unmeasured');
   const unmeasured = scopeSeverity === null ? null : unmeasuredScope(brief, request, scopeSeverity);
   if (unmeasured !== null) place(unmeasured, request.strict === true, blocking, warnings);

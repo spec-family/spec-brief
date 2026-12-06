@@ -190,3 +190,32 @@ An archival of a brief already archived, which writes nothing, is stopped
 with the rest: the date is asked for before the brief is found. Telling the
 two apart would mean handing the engine a way to ask for the date in place
 of a date, for a case whose answer is to fix the variable either way.
+
+## Amended 2026-12-06: a round that changed another brief's scope
+
+Archival leaves every brief out of the scope checks, since editing briefs is
+the ceremony and not the round. So a round that, while archiving its own
+brief, rewrote another brief's `affectedFiles` or `protectedFiles` said
+nothing: the other round was approved with one scope and will run under
+another.
+
+`other-scope-changed`, a warning, reports it. The engine reads each other
+live brief the round changed at the revision it reads the archived one, and
+hands the texts to the planner, which compares each that is active or
+deferred with its scope there, both ways, as `scope-changed` compares a
+brief with itself (`scopeChanges`): a protection dropped or a pattern added
+to `affectedFiles` widens what that round may write, and a protection added
+or a pattern dropped narrows it. Both change what it was promised. Each
+change is a finding on the brief archived, which names the other brief, the
+field and the pattern, and lists no files: the other round has not run.
+
+- **A draft is left out.** Its scope is not yet a promise, and a round
+  often writes the next brief's draft. So is a brief the revision does not
+  hold, which the round wrote.
+- **Not waivable yet.** `WAIVABLE` does not name it. A plugin that verifies
+  a ruling, as spec-harness does for `scope-changed`, verifies one signed for
+  the brief it rules on; a ruling on another brief's scope has no such
+  record yet, and a waiver of it would be a plugin lifting what nobody ruled
+  on. `--strict` refuses it, as it refuses every archive warning, and a
+  repository can set it to `error` or `off`.
+- **A warning first**, as every new rule starts.
