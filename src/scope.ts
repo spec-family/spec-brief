@@ -11,7 +11,7 @@
  */
 
 import type { Brief } from './brief.js';
-import { filesMatching, type Glob, globBases, globCovers, globWitness, type LiteralReading, matchGlob, parseGlob, WITNESS_BUDGET } from './glob.js';
+import { filesMatching, type Glob, globCovers, globWitness, type LiteralReading, matchGlob, parseGlob, WITNESS_BUDGET } from './glob.js';
 
 /** How a literal path is read, as {@link readingIn} answers for a tree. */
 export type Reading = (path: string) => LiteralReading;
@@ -118,13 +118,14 @@ export function meet(a: Scope, b: Scope, budget: number = WITNESS_BUDGET, files:
       // Most pairs of a wave share none, and the search over every protection
       // grew with the protections as well as the pairs: two briefs of 200
       // patterns took 17 seconds, and of 50 names under "**/", over two
-      // minutes. Asked first by what each pattern fixes, then of the two
-      // alone, a pair proved apart costs that; the search with the
+      // minutes. Asked of the two alone, which spec-core answers first by
+      // what each pattern fixes (`globsApart`), before any search, a pair
+      // proved apart costs that; the search with the
       // protections, whose witness is the one named, runs only for the rest.
       // The search of the two alone is an answer too: a pair it proves apart
       // within the budget is apart, where the search with the protections,
       // longer by them, can meet the budget first and leave it undecided.
-      if (apart(x.glob, y.glob) || globWitness([x.glob, y.glob], [], budget).kind === 'none') continue;
+      if (globWitness([x.glob, y.glob], [], budget).kind === 'none') continue;
       const witness = globWitness([x.glob, y.glob], avoid, budget);
       if (witness.kind === 'none') continue;
       const patterns: readonly [string, string] = [x.pattern, y.pattern];
@@ -135,96 +136,6 @@ export function meet(a: Scope, b: Scope, budget: number = WITNESS_BUDGET, files:
     }
   }
   return { overlaps, undecided };
-}
-
-/** What every last name a pattern matches starts and ends with: the whole name, for a name written out. */
-interface Ends {
-  readonly prefix: string;
-  readonly suffix: string;
-}
-
-/** What a pattern fixes of every path it matches: the directories it lies under, and how its last name starts and ends. */
-interface Fixed {
-  readonly bases: readonly string[];
-  readonly name: Ends | null;
-}
-
-const fixedOf = new WeakMap<Glob, Fixed>();
-
-/** A character of a name's syntax, where its written text stops being the name's. */
-const NAME_SYNTAX = /[*?[\]{}!]/;
-
-/** The last character of a name's syntax, and the text after it to the end. */
-const LAST_SYNTAX = /[*?[\]{}!][^*?[\]{}!]*$/;
-
-/**
- * How the last name of every path a pattern matches starts and ends: the
- * text before the name's first piece of syntax, and after its last; the name
- * itself where it has none. A pattern that ends in `/` or `**` lets the
- * path go on, and its name starts and ends with nothing, which any name does.
- * `null` where the text is not the last name's: a literal that may be read
- * as a directory, a brace whose alternatives end in different directories,
- * an escape. A `*` never matches a `/`, so a name's text is the text of the
- * path's last name.
- */
-function lastName(glob: Glob): Ends | null {
-  // The source as written, which the parse read trimmed.
-  const source = glob.source.trim();
-  if (source.includes('\\') || glob.literals.some((literal) => literal.reading !== 'file')) return null;
-  let depth = 0;
-  let slash = -1;
-  for (const [i, ch] of source.split('').entries()) {
-    if (ch === '{') depth += 1;
-    else if (ch === '}') depth -= 1;
-    else if (ch === '/') {
-      // A slash inside braces after the last one outside them: the
-      // alternatives do not share a last name.
-      if (depth > 0) return null;
-      slash = i;
-    }
-  }
-  const name = source.slice(slash + 1);
-  const first = name.search(NAME_SYNTAX);
-  if (first === -1) return { prefix: name, suffix: name };
-  return { prefix: name.slice(0, first), suffix: name.slice(name.search(LAST_SYNTAX) + 1) };
-}
-
-/** Whether some name can start and end as both say. */
-function meetable(a: Ends, b: Ends): boolean {
-  const starts = a.prefix.startsWith(b.prefix) || b.prefix.startsWith(a.prefix);
-  return starts && (a.suffix.endsWith(b.suffix) || b.suffix.endsWith(a.suffix));
-}
-
-/**
- * Found once per pattern, which every pair it is in shares; kept or not, the
- * answer is the same, and only the time differs, so a mutant that does not
- * keep it is equivalent.
- */
-function fixed(glob: Glob): Fixed {
-  let found = fixedOf.get(glob);
-  if (found === undefined) {
-    found = { bases: globBases(glob), name: lastName(glob) };
-    fixedOf.set(glob, found);
-  }
-  return found;
-}
-
-/** Whether one directory is the other or lies beneath it; the root holds every one. */
-function nested(p: string, q: string): boolean {
-  return p === '' || q === '' || p === q || q.startsWith(`${p}/`) || p.startsWith(`${q}/`);
-}
-
-/**
- * Whether two patterns are proved to share no path by what each fixes: every
- * path of one lies under a directory no path of the other can be under, or
- * no last name can start and end as both require. `false` says nothing; the
- * search decides.
- */
-export function apart(x: Glob, y: Glob): boolean {
-  const fx = fixed(x);
-  const fy = fixed(y);
-  if (!fx.bases.some((p) => fy.bases.some((q) => nested(p, q)))) return true;
-  return fx.name !== null && fy.name !== null && !meetable(fx.name, fy.name);
 }
 
 /**
@@ -248,7 +159,7 @@ export function reaches(writer: Scope, owner: Scope, budget: number = WITNESS_BU
       // A pair proved apart, by what each pattern fixes or by the two alone,
       // is apart outside the writer's protections too, as in `meet`, and is
       // never left undecided by a search the protections make longer.
-      if (apart(x.glob, y.glob) || globWitness([x.glob, y.glob], [], budget).kind === 'none') continue;
+      if (globWitness([x.glob, y.glob], [], budget).kind === 'none') continue;
       const witness = globWitness([x.glob, y.glob], avoid, budget);
       if (witness.kind === 'none') continue;
       const patterns: readonly [string, string] = [x.pattern, y.pattern];

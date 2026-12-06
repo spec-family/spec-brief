@@ -5,7 +5,7 @@ import { brief as parse } from './helpers.js';
 import { collisions } from '../src/collisions.js';
 import { lint } from '../src/lint.js';
 import { scan } from '../src/markdown.js';
-import { briefJson, findingJson, FORMATS, planJson, prettyList, prettyMatrix, prettyPlan, sarif } from '../src/report.js';
+import { briefJson, findingJson, FORMATS, githubCommands, gitlabCodeQuality, planJson, prettyList, prettyMatrix, prettyPlan, sarif } from '../src/report.js';
 import type { Finding } from '../src/types.js';
 import { config, corpusOf, goodBrief } from './helpers.js';
 
@@ -50,6 +50,7 @@ describe('reports', () => {
     expect(doc.runs[0]?.tool.driver).toEqual({
       name: 'spec-brief',
       version: '9.9.9',
+      semanticVersion: '9.9.9',
       informationUri: 'https://github.com/spec-family/spec-brief',
       rules: [
         { id: 'id', shortDescription: { text: 'Every brief has an id with no whitespace or slashes in it.' }, defaultConfiguration: { level: 'error' } },
@@ -62,6 +63,15 @@ describe('reports', () => {
       ['error', 'n. h'],
       ['note', 'o'],
     ]);
+  });
+
+  it('stops a message that ends a sentence once before its hint, in every format a pipeline reads', () => {
+    const findings: Finding[] = [{ rule: 'title', severity: 'error', message: 'no title.', file: 'a.md', line: 4, hint: 'add one' }];
+    const run = JSON.parse(sarif(findings, '1.0.0')) as { runs: { results: { message: { text: string } }[] }[] };
+    expect(run.runs[0]?.results[0]?.message.text).toBe('no title. add one');
+    expect(githubCommands(findings)).toBe('::error file=a.md,line=4,title=spec-brief title::no title. add one\n');
+    const [issue] = JSON.parse(gitlabCodeQuality(findings)) as { description: string; severity: string }[];
+    expect(issue).toMatchObject({ description: 'no title. add one', severity: 'major' });
   });
 
   it('describes a brief as JSON, counting only the ticked boxes as checked', () => {

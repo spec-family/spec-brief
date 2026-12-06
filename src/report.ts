@@ -23,6 +23,7 @@ import { type Breach, breachReasons, holds, moves, type Passed, reasons, type Sc
 import { witnessText } from './scope.js';
 import { inWords } from './text.js';
 import type { Finding, Severity } from './types.js';
+import { findingText, githubCommand, gitlabIssues, gitlabSeverity, sarifLog } from './vendor/spec-core/report/index.js';
 import { displayWidth } from './vendor/spec-core/text/index.js';
 
 export type Format = 'pretty' | 'json' | 'sarif' | 'github' | 'gitlab';
@@ -105,59 +106,22 @@ export function findingJson(f: Finding): Record<string, unknown> {
   return out;
 }
 
-const SARIF_LEVEL: Readonly<Record<Severity, string>> = { error: 'error', warning: 'warning', note: 'note' };
-
 export function sarif(findings: readonly Finding[], version: string): string {
   const described = new Map([...RULES, ...COLLISION_RULES, ...ARCHIVE_RULES].map((r) => [r.id, r]));
   const ids = [...new Set(findings.map((f) => f.rule))].sort();
-  const document = {
-    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
-    version: '2.1.0',
-    runs: [
-      {
-        tool: {
-          driver: {
-            name: 'spec-brief',
-            version,
-            informationUri: 'https://github.com/spec-family/spec-brief',
-            rules: ids.map((id) => {
-              const rule = described.get(id);
-              return {
-                id,
-                shortDescription: { text: rule?.description ?? id },
-                ...(rule !== undefined && rule.severity !== 'off'
-                  ? { defaultConfiguration: { level: SARIF_LEVEL[rule.severity] } }
-                  : {}),
-              };
-            }),
-          },
-        },
-        results: findings.map((f) => ({
-          ruleId: f.rule,
-          level: SARIF_LEVEL[f.severity],
-          message: { text: f.hint === undefined ? f.message : `${f.message}. ${f.hint}` },
-          locations: [
-            {
-              physicalLocation: {
-                artifactLocation: { uri: f.file, uriBaseId: '%SRCROOT%' },
-                region: { startLine: f.line },
-              },
-            },
-          ],
-        })),
-      },
-    ],
-  };
-  return `${JSON.stringify(document, null, 2)}\n`;
+  const log = sarifLog({
+    name: 'spec-brief',
+    version,
+    informationUri: 'https://github.com/spec-family/spec-brief',
+    sourceRoot: true,
+    rules: ids.map((id) => {
+      const rule = described.get(id);
+      return { id, text: rule?.description ?? id, level: rule === undefined || rule.severity === 'off' ? undefined : rule.severity };
+    }),
+    results: findings.map((f) => ({ rule: f.rule, level: f.severity, text: findingText(f.message, f.hint), file: f.file, region: { line: f.line } })),
+  });
+  return `${JSON.stringify(log, null, 2)}\n`;
 }
-
-/**
- * GitLab's Code Quality severities, as the family maps them: an error is
- * `major`, a warning `minor`, a note `info`. An error fails the run but is not
- * a security hole or a crash, which is what `critical` and `blocker` say in
- * GitLab's own reports, so the scale tops out at `major`.
- */
-const GITLAB_SEVERITY: Readonly<Record<Severity, string>> = { error: 'major', warning: 'minor', note: 'info' };
 
 /**
  * What a finding is, whatever it says: its rule, its file, its brief, and what
@@ -169,54 +133,25 @@ function identity(f: Finding): readonly string[] {
 }
 
 /**
- * GitLab Code Quality: a JSON array of issues, which a merge request shows
- * beside the lines they are on. The fingerprint is how GitLab tells a new
- * issue from one it has seen, so it hashes the finding's identity and nothing
+ * GitLab Code Quality, which a merge request shows beside the lines the
+ * issues are on. The fingerprint hashes the finding's identity and nothing
  * that changes while the problem stays: not the line, so a finding that moves
  * down a page is the same finding, and not the message, so rewording one, or
  * naming another file two colliding briefs both write, does not show as one
- * problem fixed and another found. Findings that share an identity - a front
- * matter with two problems - are told apart by their order, the second hashed
- * with a `2`, as spec-graph hashes them. The description carries the next
- * action as well as the message.
+ * problem fixed and another found. Written as spec-brief always wrote it
+ * (`json`), so no issue reopens.
  */
 export function gitlabCodeQuality(findings: readonly Finding[]): string {
-  const seen = new Map<string, number>();
-  const issues = findings.map((f) => {
-    const key = JSON.stringify(identity(f));
-    const occurrence = (seen.get(key) ?? 0) + 1;
-    seen.set(key, occurrence);
-    return {
-      description: f.hint === undefined ? f.message : `${f.message}. ${f.hint}`,
-      check_name: f.rule,
-      fingerprint: createHash('sha256')
-        .update(occurrence === 1 ? key : JSON.stringify([...identity(f), occurrence]))
-        .digest('hex'),
-      severity: GITLAB_SEVERITY[f.severity],
-      location: { path: f.file, lines: { begin: f.line } },
-    };
-  });
+  const issues = gitlabIssues(
+    findings.map((f) => ({ rule: f.rule, severity: gitlabSeverity(f.severity), text: findingText(f.message, f.hint), file: f.file, line: f.line, identity: identity(f) })),
+    (key) => createHash('sha256').update(key).digest('hex'),
+    'json',
+  );
   return `${JSON.stringify(issues, null, 2)}\n`;
 }
 
-function escapeData(text: string): string {
-  return text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-}
-
-function escapeProperty(text: string): string {
-  return escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
-}
-
-const GITHUB_COMMAND: Readonly<Record<Severity, string>> = { error: 'error', warning: 'warning', note: 'notice' };
-
 export function githubCommands(findings: readonly Finding[]): string {
-  return findings
-    .map((f) => {
-      const message = f.hint === undefined ? f.message : `${f.message}. ${f.hint}`;
-      const properties = `file=${escapeProperty(f.file)},line=${f.line},title=${escapeProperty(`spec-brief ${f.rule}`)}`;
-      return `::${GITHUB_COMMAND[f.severity]} ${properties}::${escapeData(message)}\n`;
-    })
-    .join('');
+  return findings.map((f) => githubCommand({ level: f.severity, file: f.file, line: f.line, title: `spec-brief ${f.rule}`, text: findingText(f.message, f.hint) })).join('');
 }
 
 export function briefJson(brief: Brief, extra: Record<string, unknown> = {}): Record<string, unknown> {
