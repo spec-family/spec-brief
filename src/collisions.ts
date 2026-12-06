@@ -19,9 +19,9 @@
 import type { Brief } from './brief.js';
 import { lineOfField } from './brief.js';
 import { type Corpus, waitingOnDeferred, type Waiting } from './corpus.js';
-import { globBases, readingIn, WITNESS_BUDGET } from './glob.js';
+import { globBases, parseGlob, readingIn, WITNESS_BUDGET } from './glob.js';
 import { configuredSeverity } from './lint.js';
-import { meet, type Overlap, reaches, type Scope, scopeOf, witnessText } from './scope.js';
+import { meet, type Overlap, reaches, type Reading, type Scope, type ScopePattern, scopeOf, witnessText } from './scope.js';
 import { inWords } from './text.js';
 import type { Finding, Severity } from './types.js';
 
@@ -31,6 +31,18 @@ export interface Collision {
   readonly a: Brief;
   readonly b: Brief;
   /** Every pair of patterns that meets, `a`'s first; never empty. */
+  readonly overlaps: readonly Overlap[];
+}
+
+/**
+ * Two briefs whose patterns name no file as written, and name one where case
+ * is ignored: `src/Loans.js` and `src/loans.js`, which Windows and macOS
+ * hold as one file, so a checkout there cannot hold both once both rounds land.
+ */
+export interface CaseCollision {
+  readonly a: Brief;
+  readonly b: Brief;
+  /** Each pair of patterns, as written, `a`'s first, and the file they name in lower case; never empty. */
   readonly overlaps: readonly Overlap[];
 }
 
@@ -65,6 +77,8 @@ export interface WaveMatrix {
   readonly briefs: readonly Brief[];
   readonly collisions: readonly Collision[];
   readonly undecided: readonly UndecidedPair[];
+  /** Pairs that name one file only where case is ignored: neither a collision nor undecided as written. */
+  readonly caseCollisions: readonly CaseCollision[];
   readonly shared: readonly SharedDirectory[];
   readonly unscoped: readonly Brief[];
   /** Briefs that may write what another of the wave protects, each way round. */
@@ -94,9 +108,27 @@ export interface CollisionOptions {
   readonly budget?: number;
 }
 
-function matrix(wave: number | null, briefs: readonly Brief[], scopes: ReadonlyMap<Brief, Scope>, budget: number, files: readonly string[] | null): WaveMatrix {
+/**
+ * A scope as a filesystem that ignores case reads it: each pattern in lower
+ * case, as `glob-mistyped` lowers one, under the pattern as written. One whose
+ * lower case does not parse, `[Z-a]`, is left out: it says nothing here,
+ * since a miss costs less than a false report. Filesystems fold case by their
+ * own tables, and the characters where theirs and `toLowerCase` differ are
+ * misses too.
+ */
+function folded(scope: Scope, reading: Reading): Scope {
+  const lower = (patterns: readonly ScopePattern[]): ScopePattern[] =>
+    patterns.flatMap((p) => {
+      const parsed = parseGlob(p.pattern.toLowerCase(), { literal: reading });
+      return parsed.ok ? [{ pattern: p.pattern, glob: parsed.glob }] : [];
+    });
+  return { brief: scope.brief, affected: lower(scope.affected), protected: lower(scope.protected) };
+}
+
+function matrix(wave: number | null, briefs: readonly Brief[], scopes: ReadonlyMap<Brief, Scope>, budget: number, files: readonly string[] | null, reading: Reading): WaveMatrix {
   const collisions: Collision[] = [];
   const undecided: UndecidedPair[] = [];
+  const caseCollisions: CaseCollision[] = [];
   const shared: SharedDirectory[] = [];
   const intrusions: Intrusion[] = [];
   const scoped = briefs.map((brief) => scopes.get(brief) as Scope);
@@ -125,13 +157,22 @@ function matrix(wave: number | null, briefs: readonly Brief[], scopes: ReadonlyM
         undecided.push({ a: left.brief, b: right.brief, patterns: meeting.undecided });
         continue;
       }
+      // Apart as written, and perhaps not where case is ignored. The search
+      // there names an example, never a file of the tree, whose paths are
+      // written in their own case; one it cannot decide says nothing.
+      const caseless = meet(folded(left, reading), folded(right, reading), budget, null);
+      // One defect, one finding: two names of one file write into one directory too.
+      if (caseless.overlaps.length > 0) {
+        caseCollisions.push({ a: left.brief, b: right.brief, overlaps: caseless.overlaps });
+        continue;
+      }
       const leftDirs = new Set(left.affected.flatMap((s) => globBases(s.glob)).filter((d) => d !== ''));
       const directories = [...new Set(right.affected.flatMap((s) => globBases(s.glob)))].filter((d) => leftDirs.has(d)).sort();
       if (directories.length > 0) shared.push({ a: left.brief, b: right.brief, directories });
     }
   }
   const unscoped = briefs.length > 1 ? scoped.filter((s) => s.affected.length === 0).map((s) => s.brief) : [];
-  return { wave, briefs, collisions, undecided, shared, unscoped, intrusions };
+  return { wave, briefs, collisions, undecided, caseCollisions, shared, unscoped, intrusions };
 }
 
 export function collisions(corpus: Corpus, options: CollisionOptions = {}): CollisionReport {
@@ -143,14 +184,14 @@ export function collisions(corpus: Corpus, options: CollisionOptions = {}): Coll
   const held = new Set(waiting.map((w) => w.brief));
   const live = corpus.live.filter((b) => b.status !== 'deferred' && !held.has(b));
   const scopes = new Map(live.map((brief) => [brief, scopeOf(brief, reading)]));
-  if (options.all === true) return { waves: [matrix(null, live, scopes, budget, files)], unscheduled: [], deferred, waiting };
+  if (options.all === true) return { waves: [matrix(null, live, scopes, budget, files, reading)], unscheduled: [], deferred, waiting };
   const byWave = new Map<number, Brief[]>();
   const unscheduled: Brief[] = [];
   for (const brief of live) {
     if (brief.wave === null) unscheduled.push(brief);
     else byWave.set(brief.wave, [...(byWave.get(brief.wave) ?? []), brief]);
   }
-  const waves = [...byWave.keys()].sort((a, b) => a - b).map((wave) => matrix(wave, byWave.get(wave) as Brief[], scopes, budget, files));
+  const waves = [...byWave.keys()].sort((a, b) => a - b).map((wave) => matrix(wave, byWave.get(wave) as Brief[], scopes, budget, files, reading));
   return { waves, unscheduled, deferred, waiting };
 }
 
@@ -169,6 +210,11 @@ function collisionMessage(c: Collision, wave: number | null): string {
   }
   const each = c.overlaps.map((o) => `"${o.patterns[1]}" and ${label(c.a)}'s "${o.patterns[0]}" both cover ${witnessText(o)}`);
   return `overlaps ${label(c.a)} ${where(wave)} through ${c.overlaps.length} pairs of patterns: ${each.join('; ')}`;
+}
+
+function caseMessage(c: CaseCollision, wave: number | null): string {
+  const each = c.overlaps.map((o) => `"${o.patterns[1]}" and ${label(c.a)}'s "${o.patterns[0]}" name ${o.witness}`);
+  return `names a file ${label(c.a)} names ${where(wave)} in another case, which Windows and macOS hold as one file: ${each.join('; ')}`;
 }
 
 /** A pair whose collision the search could not decide, as one finding on the later brief. */
@@ -200,6 +246,7 @@ export function reported(corpus: Corpus, report: CollisionReport): CollisionRepo
     ...wave,
     collisions: on('collision') ? wave.collisions : [],
     undecided: on('collision-undecided') ? wave.undecided : [],
+    caseCollisions: on('collision-case') ? wave.caseCollisions : [],
     shared: on('shared-directory') ? wave.shared : [],
     unscoped: on('unscoped') ? wave.unscoped : [],
     intrusions: on('writes-protected') ? wave.intrusions : [],
@@ -230,6 +277,18 @@ export function collisionFindings(corpus: Corpus, report: CollisionReport): Find
       });
     }
     for (const u of wave.undecided) findings.push(undecidedFinding(severity('collision-undecided'), u.a, u.b, u.patterns, wave.wave));
+    for (const c of wave.caseCollisions) {
+      findings.push({
+        rule: 'collision-case',
+        severity: severity('collision-case'),
+        message: caseMessage(c, wave.wave),
+        file: c.b.file,
+        line: lineOfField(c.b, 'affectedFiles') + 1,
+        brief: c.b.id ?? undefined,
+        hint: 'write the two names in one case, or run the two in different waves',
+        subject: label(c.a),
+      });
+    }
     for (const s of wave.shared) {
       findings.push({
         rule: 'shared-directory',

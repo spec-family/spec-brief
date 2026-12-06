@@ -301,6 +301,7 @@ export function prettyMatrix(report: CollisionReport, style: Style): string {
       new Set(list.flatMap((p) => [`${place.get(p.a)},${place.get(p.b)}`, `${place.get(p.b)},${place.get(p.a)}`]));
     const hits = pairs(wave.collisions);
     const unknown = pairs(wave.undecided);
+    const caseless = pairs(wave.caseCollisions);
     const near = pairs(wave.shared);
     const reach = pairs(wave.intrusions.map((i) => ({ a: i.writer, b: i.owner })));
     out.push(`  ${' '.repeat(width)}  ${names.map((n) => padStart(n, width)).join('  ')}`);
@@ -311,11 +312,13 @@ export function prettyMatrix(report: CollisionReport, style: Style): string {
           ? paint(style, 'red', 'X')
           : unknown.has(key)
             ? paint(style, 'yellow', '?')
-            : reach.has(key)
-              ? paint(style, 'yellow', '!')
-              : near.has(key)
-                ? paint(style, 'yellow', '~')
-                : '\u00b7';
+            : caseless.has(key)
+              ? paint(style, 'yellow', 'C')
+              : reach.has(key)
+                ? paint(style, 'yellow', '!')
+                : near.has(key)
+                  ? paint(style, 'yellow', '~')
+                  : '\u00b7';
         return `${' '.repeat(width - 1)}${mark}`;
       });
       out.push(`  ${padEnd(name, width)}  ${cells.join('  ')}`);
@@ -329,6 +332,11 @@ export function prettyMatrix(report: CollisionReport, style: Style): string {
     for (const u of wave.undecided) {
       u.patterns.forEach(([x, y], i) => {
         out.push(`  ${i === 0 ? paint(style, 'yellow', '?') : ' '} ${label(u.a)} "${x}" and ${label(u.b)} "${y}": undecided within the search's budget`);
+      });
+    }
+    for (const c of wave.caseCollisions) {
+      c.overlaps.forEach((o, i) => {
+        out.push(`  ${i === 0 ? paint(style, 'yellow', 'C') : ' '} ${label(c.a)} "${o.patterns[0]}" and ${label(c.b)} "${o.patterns[1]}" name ${o.witness} where case is ignored`);
       });
     }
     for (const i of wave.intrusions) {
@@ -382,6 +390,8 @@ export function matrixJson(report: CollisionReport): Record<string, unknown> {
         overlaps: c.overlaps.map(overlapJson),
       })),
       undecided: w.undecided.map((u) => ({ a: u.a.id, b: u.b.id, patterns: u.patterns })),
+      // A pair as `collisions` writes one, but for the file named, which is an example in lower case, never the tree's.
+      caseCollisions: w.caseCollisions.map((c) => ({ a: c.a.id, b: c.b.id, overlaps: c.overlaps.map((o) => ({ patterns: o.patterns, witness: o.witness })) })),
       sharedDirectories: w.shared.map((s) => ({ a: s.a.id, b: s.b.id, directories: s.directories })),
       unscoped: w.unscoped.map((b) => b.id),
       protectedWrites: w.intrusions.map((i) => ({ writer: i.writer.id, owner: i.owner.id, overlaps: i.overlaps.map(overlapJson), undecided: i.undecided })),

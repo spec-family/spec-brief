@@ -359,3 +359,37 @@ alternative. It proves more pairs apart, never one that shares a path:
 spec-core checks it against its witness search over every pair of a pattern
 alphabet, and `tests/scope.test.ts` still checks it against brute force over
 generated scopes, through spec-brief's own literal readings.
+
+## Amended 2026-12-06: one file named in two cases
+
+Scopes compare case-sensitively, as paths do on every host (spec-core's
+ADR-0005), so `src/Loans.js` in one brief and `src/loans.js` in another of
+its wave never collided. On Windows and on macOS's default filesystem the
+two are one file: once both rounds land, a checkout there cannot hold both,
+and git reports a clash nobody planned.
+
+`collision-case`, a warning, is the matrix's: for a pair of briefs of one
+wave that neither collides nor is undecided as written, each scope is
+lowered - every pattern of `affectedFiles` and `protectedFiles` in lower
+case, by `toLowerCase`, as `glob-mistyped` lowers one - and the two are
+compared as before. A pair that meets is reported once, on the later brief,
+naming each pair of patterns as written and the file they name, which is the
+search's example in lower case and never a file of the tree.
+
+- **One defect, one finding.** A pair that collides as written is a
+  `collision`, and its case is not reported again; a pair named in two cases
+  is not reported as writing into one directory either.
+- **A miss before a false report.** A lowered search that meets its budget
+  says nothing, and so does a pattern whose lower case does not parse,
+  `[Z-a]`, whose range runs backwards once lowered. Filesystems fold case by
+  their own tables; where those and `toLowerCase` differ is a miss too.
+- **`schedule` does not move a brief for it.** The waves are what the
+  case-sensitive comparison computes, which is what Linux CI holds; the
+  finding is the warning that a developer's checkout will clash.
+- **A warning first.** New rules start as warnings; a repository that wants
+  it to fail a run sets it to `error`.
+
+`--format json` lists each such pair under `caseCollisions` in its wave,
+with `a`, `b` and `overlaps` as `collisions` has them, each overlap without
+`inTree`, since the file named is always an example. The field is added, so
+`schemaVersion` stays 3. The grid marks the pair `C`.

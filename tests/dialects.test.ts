@@ -502,6 +502,7 @@ describe('collisions', () => {
         briefs: ['001', '002'],
         collisions: [],
         undecided: [{ a: '001', b: '002', patterns: [['src/**', '**/*.ts'], ['src/**', '**/*.md']] }],
+        caseCollisions: [],
         sharedDirectories: [],
         protectedWrites: [],
         unscoped: [],

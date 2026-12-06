@@ -61,6 +61,7 @@ describe('the rule catalogue', () => {
       'archive-freeze': 'error',
       collision: 'error',
       'collision-undecided': 'warning',
+      'collision-case': 'warning',
       unscoped: 'note',
       'writes-protected': 'error',
       'shared-directory': 'off',

@@ -736,3 +736,71 @@ describe('section hints', () => {
     ]);
   });
 });
+
+describe('names one file in two cases', () => {
+  const pair = (a: string, b: string, rules: Record<string, string> = {}) =>
+    corpusOf(
+      {
+        'briefs/001_a.md': goodBrief({ wave: '1', affectedFiles: a }),
+        'briefs/002_b.md': goodBrief({ wave: '1', affectedFiles: b }),
+      },
+      config({ rules }),
+    );
+  const told = (corpus: ReturnType<typeof corpusOf>): string[] => collisionFindings(corpus, collisions(corpus)).map((f) => `${f.rule} ${f.severity} ${f.brief ?? '-'}: ${f.message}`);
+
+  it('warns of two patterns apart as written that name one file where case is ignored, on the later brief', () => {
+    const corpus = pair('[src/Loans.js]', '[src/loans.js]');
+    expect(told(corpus)).toEqual([
+      'collision-case warning 002: names a file 001 names in wave 1 in another case, which Windows and macOS hold as one file: "src/loans.js" and 001\'s "src/Loans.js" name src/loans.js',
+    ]);
+    const report = collisions(corpus);
+    expect(matrixJson(report)['waves']).toMatchObject([{ collisions: [], caseCollisions: [{ a: '001', b: '002', overlaps: [{ patterns: ['src/Loans.js', 'src/loans.js'], witness: 'src/loans.js' }] }] }]);
+    expect(prettyMatrix(report, plainStyle).split('\n')).toEqual([
+      'wave 1 \u00b7 2 briefs',
+      '       001  002',
+      '  001    \u00b7    C',
+      '  002    C    \u00b7',
+      '  C 001 "src/Loans.js" and 002 "src/loans.js" name src/loans.js where case is ignored',
+    ]);
+    // On the later brief's affectedFiles line, with what to do about it.
+    expect(collisionFindings(corpus, report).map((f) => [f.file, f.line, f.hint])).toEqual([
+      ['briefs/002_b.md', 4, 'write the two names in one case, or run the two in different waves'],
+    ]);
+    // Globs too.
+    expect(told(pair('["SRC/**/*.TS"]', '[src/api/x.ts]')).map((t) => t.split(':')[0])).toEqual(['collision-case warning 002']);
+    // Every pair of patterns, in one finding, and under one mark.
+    const two = pair('[src/A.ts, src/B.ts]', '[src/a.ts, src/b.ts]');
+    expect(told(two)).toEqual([
+      'collision-case warning 002: names a file 001 names in wave 1 in another case, which Windows and macOS hold as one file: "src/a.ts" and 001\'s "src/A.ts" name src/a.ts; "src/b.ts" and 001\'s "src/B.ts" name src/b.ts',
+    ]);
+    expect(prettyMatrix(collisions(two), plainStyle).split('\n').slice(-2)).toEqual([
+      '  C 001 "src/A.ts" and 002 "src/a.ts" name src/a.ts where case is ignored',
+      '    001 "src/B.ts" and 002 "src/b.ts" name src/b.ts where case is ignored',
+    ]);
+    // A literal path in lower case is read as the tree has it: a file names
+    // no file beneath it, and a directory names every one.
+    expect(told(pair('[src/Loans]', '[src/loans/x.ts]'))).toEqual([]);
+    const tree = pair('[src/Loans]', '[src/loans/x.ts]');
+    expect(collisionFindings(tree, collisions(tree, { repoFiles: ['src/loans/x.ts'] })).map((f) => `${f.rule} ${f.brief ?? '-'}`)).toEqual(['collision-case 002']);
+    // A protection is lowered as the patterns are: what one brief keeps out in one case it keeps out in every case.
+    const kept = corpusOf({
+      'briefs/001_a.md': goodBrief({ wave: '1', affectedFiles: '["SRC/*.js"]', protectedFiles: '[SRC/Loans.js]' }),
+      'briefs/002_b.md': goodBrief({ wave: '1', affectedFiles: '[src/loans.js]' }),
+    });
+    expect(told(kept)).toEqual([]);
+  });
+
+  it('says nothing of a pair that collides as written, or that differs in more than case', () => {
+    // One defect, one finding: the pair is a collision.
+    expect(told(pair('[src/a.ts, src/B.ts]', '[src/a.ts, src/b.ts]')).map((t) => t.split(':')[0])).toEqual(['collision error 002']);
+    expect(told(pair('[src/Loans.js]', '[src/loan.js]'))).toEqual([]);
+    expect(told(pair('[src/Loans.js]', '[lib/loans.js]'))).toEqual([]);
+  });
+
+  it('says nothing of a pattern whose lower case does not parse, and nothing when the rule is off', () => {
+    // "[Z-a]" is a range from Z to a; "[z-a]" runs backwards and is refused.
+    expect(told(pair('["src/[Z-a].ts"]', '[src/z.ts]'))).toEqual([]);
+    expect(told(pair('[src/Loans.js]', '[src/loans.js]', { 'collision-case': 'off' }))).toEqual([]);
+    expect(told(pair('[src/Loans.js]', '[src/loans.js]', { 'collision-case': 'error' })).map((t) => t.split(':')[0])).toEqual(['collision-case error 002']);
+  });
+});

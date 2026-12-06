@@ -50,6 +50,22 @@ what a run reports.
   Upgrading: a script that reads `version` from `--format json` reads
   `toolVersion`; one that checks `schemaVersion` accepts 3.
 
+### Added
+
+- **`collision-case`, a warning: two briefs of one wave that name one file
+  in two cases.** `src/Loans.js` in one brief and `src/loans.js` in another
+  never collided, since scopes compare case-sensitively; Windows and macOS
+  hold the two as one file, so a checkout there clashes once both rounds
+  land. `matrix` lowers both scopes for a pair that neither collides nor is
+  undecided as written, and reports a pair that then meets once, on the
+  later brief, marked `C` in the grid and listed under `caseCollisions` in
+  each wave of `--format json`. A pattern whose lower case does not parse
+  says nothing, and `schedule` moves no brief for it (ADR-0005, amended
+  2026-12-06).
+  29 lint rules and 7 collision rules.
+  Upgrading: write the two names in one case, or set `"collision-case":
+  "off"` in `.spec-brief.json`.
+
 ### Changed
 
 - **The `sarif`, `github` and `gitlab` formats are written by spec-core's

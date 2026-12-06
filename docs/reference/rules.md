@@ -36,6 +36,7 @@ What `lint`, `matrix`, `schedule` and `archive` report, by rule, with the severi
 | `archive-freeze` | error | An archived brief that changed after it was archived. |
 | `collision` | error | Two briefs in one wave whose scopes can name the same file (`matrix`). |
 | `collision-undecided` | warning | Two briefs in one wave whose collision the search could not decide within its budget and no file of the tree proves (`matrix`), or a wave `schedule` passed over for it. |
+| `collision-case` | warning | Two briefs in one wave that write no file in common as written and name one in two cases, which Windows and macOS hold as one file (`matrix`). |
 | `unscoped` | note | A brief sharing a wave that declares no scope, or none that can be read, which it is told with the patterns (`matrix`), or one `schedule` runs alone. |
 | `writes-protected` | error | A brief in a wave that may write a file another brief of the wave protects, outside its own protections (`matrix`), on the writer, with each pair of patterns and the file named. A warning before 0.16. |
 | `shared-directory` | off | Two briefs in one wave writing into the same directory (`matrix`). |
