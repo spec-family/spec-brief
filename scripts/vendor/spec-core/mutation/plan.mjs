@@ -32,7 +32,7 @@ import {
   PIECE_LIMIT,
   SHARD_IGNORE_REASON,
   SHARD_MINUTES,
-  changedLines,
+  hunkLines,
   configProblems,
   countProblems,
   dealPieces,
@@ -130,7 +130,10 @@ async function scope() {
   }
 
   const files = await mutatedFiles(root, listing.mutate);
-  const badDirectives = directiveProblems(root, files);
+  // A listing of nothing would plan nothing and pass: a pattern Stryker reads otherwise than this
+  // listing must fail here, not leave every mutant out of the plan and the report alike.
+  if (files.length === 0) fail(`the Stryker configuration's mutate patterns take no file git tracks: ${JSON.stringify(listing.mutate)}`);
+  const badDirectives = await directiveProblems(root, files);
   if (badDirectives.length > 0) {
     for (const p of badDirectives) console.error(p);
     fail(
@@ -142,6 +145,12 @@ async function scope() {
   const all = await instrument(root, mutator, new Map(files.map((f) => [f, true])));
   const active = all.filter((m) => m.status !== 'Ignored');
   const ignored = all.filter((m) => m.status === 'Ignored');
+  // The report finds each mutant by its key, so two mutants of one key would read as one.
+  const seen = new Set();
+  for (const m of all) {
+    if (seen.has(mutantKey(m))) fail(`two mutants have one key, which the report could not tell apart: ${mutantKey(m)}`);
+    seen.add(mutantKey(m));
+  }
 
   // A precise equivalence comment that names no mutant is stale, whatever the scope.
   const { directives } = equivalentDirectives(root, files);
@@ -157,8 +166,14 @@ async function scope() {
     inScope = () => true;
     described = 'every mutant';
   } else if (kind === 'diff') {
-    const diff = git('-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-textconv', '--text', '--no-renames', '-U0', `${mergeBase}...HEAD`, '--', ...files);
-    const lines = changedLines(diff);
+    // The changed paths as git names them, unquoted and whole (`-z`), then each path's diff alone,
+    // so a header is never read out of a file's own lines and no path is split or quoted.
+    const literal = (f) => `:(literal)${f}`;
+    const range = [`${mergeBase}...HEAD`];
+    const changed = git('diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', ...range, '--', ...files.map(literal))
+      .split('\0')
+      .filter((f) => f !== '' && files.includes(f));
+    const lines = new Map(changed.map((f) => [f, hunkLines(git('diff', '--no-ext-diff', '--no-textconv', '--text', '--no-renames', '-U0', ...range, '--', literal(f)))]));
     inScope = (m) => inDiff(lines, m);
     described = `the mutants that span a line changed since ${base} (${baseSha.slice(0, 7)}${mergeBase === baseSha ? '' : `, from the merge base ${mergeBase.slice(0, 7)}`})`;
   } else {
@@ -297,7 +312,7 @@ async function deal() {
   }
 
   // A mutant that survives runs every test that covers it, and the clock allows it timeoutFactor
-  // times that and timeoutMS more. Where the costliest one has less than twice its time to spare,
+  // times that and timeoutMS more. Where that allows the costliest one less than twice its time,
   // a busy runner may call a survivor a Timeout: the configuration's clock wants raising.
   const lines = [
     '## Mutation plan',

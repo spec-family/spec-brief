@@ -175,10 +175,15 @@ const all = tally(everything);
 summary.counts = all;
 const unexplained = all.Survived + all.NoCoverage;
 lines.push(`**Unexplained: ${unexplained}. Timeouts of the clock: ${all.Clock}.** Timeouts of the hit counter, counted as caught: ${all.HitLimit}.`, '');
+// A mutant that ended in an error has no verdict: a vitest worker that crashed or a suite that failed
+// to load reports its mutants so, and those that would have survived would pass unseen. Either gate
+// fails on one; a mutant whose run must end so is recorded beside its line with a reasoned disable.
+const erred = outcomes.filter((m) => m.status === 'RuntimeError' || m.status === 'CompileError');
 if (args.gate) {
   if (unexplained > 0) refused.push(`${unexplained} unexplained mutant(s)`);
   if (all.Clock > 0) refused.push(`${all.Clock} Timeout(s) of the clock`);
 }
+if ((args.gate || args['gate-baseline']) && erred.length > 0) refused.push(`${erred.length} mutant(s) that ended in an error, with no verdict`);
 
 const survivors = outcomes.filter((m) => m.status === 'Survived' || m.status === 'NoCoverage');
 const clock = outcomes.filter((m) => m.status === 'Timeout' && timeoutKind(m) === 'clock');
@@ -186,6 +191,7 @@ const excused = [...ignored, ...outcomes.filter((m) => m.equivalent)];
 Object.assign(summary, {
   unexplained: survivors.map((m) => ({ status: m.status, mutant: describe(m) })),
   clockTimeouts: clock.map((m) => ({ mutant: describe(m), reason: m.reason ?? null })),
+  errors: erred.map((m) => ({ status: m.status, mutant: describe(m), reason: m.reason ?? null })),
   refutedComments: refuted,
   ignoredWithReason: excused.map((m) => ({ mutant: describe(m), reason: m.reason })),
 });
@@ -193,6 +199,7 @@ fs.writeFileSync(path.join(out, 'survivors.txt'), [...survivors.map((m) => `${m.
 const listed = (list, show) => (list.length === 0 ? ['None.'] : ['```text', ...list.slice(0, 200).map(show), ...(list.length > 200 ? [`… and ${list.length - 200} more, in summary.json`] : []), '```']);
 lines.push('### Unexplained mutants', '', ...listed(survivors, (m) => `${m.status === 'NoCoverage' ? 'NoCoverage ' : ''}${describe(m)}`), '');
 lines.push('### Timeouts of the clock, not counted as caught', '', ...listed(clock, describe), '');
+lines.push('### Mutants that ended in an error, with no verdict', '', ...listed(erred, (m) => `${m.status} ${describe(m)}${m.reason ? `: ${String(m.reason).split('\n')[0]}` : ''}`), '');
 lines.push('### Mutants a comment ignores, with its reason', '', ...listed(excused, (m) => `${describe(m)}\n    ${m.reason}`), '');
 
 // The baseline: the undetected mutants a full run knows of.

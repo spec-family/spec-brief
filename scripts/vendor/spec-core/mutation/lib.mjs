@@ -183,23 +183,27 @@ export async function loadConfigAt(root, commit) {
   }
 }
 
-/** Whether Stryker's `mutate` patterns take `file`: in order, a `!` pattern taking back what an earlier one took. */
-export async function mutatesWith(patterns) {
+/**
+ * Whether Stryker's `mutate` patterns take `file`, read as Stryker's project reader reads them: each
+ * pattern and each file resolved to an absolute path with forward slashes, matched with `dot: false`,
+ * in order, a `!` pattern taking back what an earlier one took. A pattern written `./src/**` takes
+ * what `src/**` takes, and neither takes a file under a directory whose name starts with a dot.
+ */
+export async function mutatesWith(patterns, root = process.cwd()) {
   const { minimatch } = await import('minimatch');
+  const absolute = (name) => path.resolve(root, name).split(path.win32.sep).join('/');
+  const rules = patterns.map((pattern) => (pattern.startsWith('!') ? { take: false, glob: absolute(pattern.slice(1)) } : { take: true, glob: absolute(pattern) }));
   return (file) => {
+    const name = absolute(file);
     let included = false;
-    for (const pattern of patterns) {
-      if (pattern.startsWith('!')) {
-        if (minimatch(file, pattern.slice(1), { dot: true })) included = false;
-      } else if (minimatch(file, pattern, { dot: true })) included = true;
-    }
+    for (const rule of rules) if (included !== rule.take && minimatch(name, rule.glob, { dot: false })) included = rule.take;
     return included;
   };
 }
 
 /** The files git tracks under `root` that `mutate`'s patterns take, sorted. */
 export async function mutatedFiles(root, patterns) {
-  const takes = await mutatesWith(patterns);
+  const takes = await mutatesWith(patterns, root);
   const listed = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter((f) => f !== '');
   return listed.filter((f) => fs.existsSync(path.join(root, f)) && takes(f)).sort();
 }
@@ -207,23 +211,72 @@ export async function mutatedFiles(root, patterns) {
 // --------------------------------------------------------------------------------- comments
 
 /**
- * Every comment directive in the mutated files that breaks the rule. A Stryker directive must read
- * `// Stryker disable next-line <Mutator>: <reason>`: one mutator, one line, a reason, right above a
- * line of code, since Stryker's comment reaches only the line under it and two do not stack. A precise
- * equivalence comment must read as parseEquivalentComment says and stand above a line of code.
+ * Stryker's own reader of comment directives, so that no spelling reaches Stryker unread here: the
+ * comments of a file as its instrumenter parses them (Babel, resolved from the instrumenter's own
+ * package, with the presets and plugins its parsers pass), and the regular expression its
+ * DirectiveBookkeeper tests a comment's value with, read from the instrumenter's source. A Stryker
+ * whose source no longer holds that expression fails here, on the pull request that moves it.
+ * Stryker reads only a node's leading comments; every comment of the file is read here.
  */
-export function directiveProblems(root, files) {
-  const strict = new RegExp(`^\\s*// Stryker disable next-line (${MUTATOR_NAMES.join('|')}): \\S.*$`);
+export async function strykerDirectives() {
+  const { createRequire } = await import('node:module');
+  const { fileURLToPath } = await import('node:url');
+  const entry = import.meta.resolve('@stryker-mutator/instrumenter');
+  const from = createRequire(entry);
+  const bookkeeper = path.join(path.dirname(fileURLToPath(entry)), 'transformers', 'directive-bookkeeper.js');
+  const held = /^\s*strykerCommentDirectiveRegex = \/(.+)\/([a-z]*);\s*$/m.exec(fs.readFileSync(bookkeeper, 'utf8'));
+  if (!held) throw new Error(`Stryker's directive expression is not where the gate reads it: ${bookkeeper}`);
+  const directive = new RegExp(held[1], held[2]);
+  const babel = await import(pathToFileURL(from.resolve('@babel/core')).href);
+  const ts = [[from.resolve('@babel/preset-typescript'), { ignoreExtensions: true }]];
+  const plugins = [[from.resolve('@babel/plugin-proposal-decorators'), { version: 'legacy' }], from.resolve('@babel/plugin-transform-explicit-resource-management')];
+  const js = ['doExpressions', 'exportDefaultFrom', 'functionBind', 'functionSent', 'importMeta', ['pipelineOperator', { proposal: 'fsharp' }], 'throwExpressions', 'v8intrinsic', 'partialApplication', 'decorators', 'jsx'];
+  const options = (file) => {
+    const extension = path.extname(file).toLowerCase();
+    if (['.ts', '.mts', '.cts'].includes(extension)) return { parserOpts: { ranges: true }, configFile: false, babelrc: false, presets: ts, plugins };
+    if (extension === '.tsx') return { parserOpts: { ranges: true }, configFile: false, babelrc: false, presets: [...ts, from.resolve('@babel/preset-react')], plugins };
+    if (['.js', '.jsx', '.mjs', '.cjs'].includes(extension)) return { parserOpts: { plugins: js }, sourceType: 'module' };
+    throw new Error(`the gate reads the comments of JavaScript and TypeScript files only, not ${file}`);
+  };
+  const comments = async (text, file) => {
+    const ast = await babel.parseAsync(text, { filename: file, ...options(file) });
+    return ast?.comments ?? [];
+  };
+  return { directive, comments };
+}
+
+/**
+ * Every comment directive in the mutated files that breaks the rule. A Stryker directive must read
+ * `// Stryker disable next-line <Mutator>: <reason>`: one mutator, one line, a reason, in a `//`
+ * comment of its own line, right above the line of code it is for. Stryker 10.1 itself applies a
+ * disable over a blank line, and applies two stacked above one line; the rule is the family's, so
+ * that each disable a review reads stands beside the one line it reaches and names one mutant's
+ * mutator. A comment is a directive when Stryker would read it as one: every comment Stryker's
+ * parser finds is tested with Stryker's own expression (strykerDirectives), so a block comment, a
+ * directive split over lines, or one after code is read as Stryker reads it, and prose that Stryker
+ * reads as none is none. A precise equivalence comment must read as parseEquivalentComment says and
+ * stand above a line of code.
+ */
+export async function directiveProblems(root, files) {
+  const { directive, comments } = await strykerDirectives();
+  const strict = new RegExp(`^ Stryker disable next-line (${MUTATOR_NAMES.join('|')}): \\S.*$`);
   const problems = [];
   for (const file of files) {
-    const lines = fs.readFileSync(path.join(root, file), 'utf8').split(/\r?\n/);
-    lines.forEach((line, i) => {
-      if (EQUIVALENT_MENTION.test(line)) return;
-      if (!/Stryker\s+(disable|restore)/i.test(line)) return;
-      const next = (lines[i + 1] ?? '').trim();
-      if (!strict.test(line)) problems.push(`${file}:${i + 1}: ${line.trim()}`);
-      else if (next === '' || next.startsWith('//')) problems.push(`${file}:${i + 1}: a Stryker disable stands right above the line of code it reaches: ${line.trim()}`);
-    });
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    const lines = text.split(/\r\n?|[\n\u2028\u2029]/);
+    for (const comment of await comments(text, path.resolve(root, file))) {
+      if (!directive.test(comment.value)) continue;
+      const at = comment.loc.start.line;
+      const line = lines[at - 1] ?? '';
+      const alone = line.slice(0, comment.loc.start.column).trim() === '';
+      const shown = comment.type === 'CommentLine' ? line.trim() : `/* ${normalizeCode(comment.value)} */`;
+      if (comment.type !== 'CommentLine' || !alone || !strict.test(comment.value)) {
+        problems.push(`${file}:${at}: ${shown}`);
+        continue;
+      }
+      const next = (lines[at] ?? '').trim();
+      if (next === '' || next.startsWith('//') || next.startsWith('/*')) problems.push(`${file}:${at}: a Stryker disable stands right above the line of code it is for, one to a line: ${shown}`);
+    }
   }
   problems.push(...equivalentDirectives(root, files).problems);
   return problems;
@@ -381,26 +434,33 @@ export async function instrument(root, mutator, files, ignorers = []) {
 // ------------------------------------------------------------------------------------ scopes
 
 /**
- * The changed lines of each file between a base and HEAD, from `git diff -U0`. A deletion marks
- * the lines on both sides of it, so the mutants that span the place it was are in the diff.
+ * The changed lines of one file's `git diff -U0`, in the file as it is at HEAD. A deletion marks the
+ * lines on both sides of it, so the mutants that span the place it was are in the diff.
+ *
+ * The file is the caller's: the diff is of one path, so no header line names it. Only a hunk's own
+ * header is read, and the lines each header counts are passed over by that count, so a line of the
+ * file whose text starts as a header does (`+++ `, `@@ `) is never read as one.
  */
-export function changedLines(diffText) {
-  const lines = new Map();
-  let file;
+export function hunkLines(diffText) {
+  const lines = new Set();
+  let old = 0;
+  let added = 0;
   for (const line of diffText.split('\n')) {
-    if (line.startsWith('+++ ')) {
-      file = line === '+++ /dev/null' ? undefined : line.slice(4).replace(/^b\//, '');
+    if (old > 0 || added > 0) {
+      if (line.startsWith('-') && old > 0) old -= 1;
+      else if (line.startsWith('+') && added > 0) added -= 1;
+      else if (!line.startsWith('\\')) throw new Error(`a hunk of the diff ends before the lines its header counts: ${JSON.stringify(line)}`);
       continue;
     }
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (!hunk || file === undefined) continue;
-    const start = Number(hunk[1]);
-    const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
-    const set = lines.get(file) ?? new Set();
-    if (count > 0) for (let n = start; n < start + count; n += 1) set.add(n);
-    else for (const n of [start, start + 1]) if (n >= 1) set.add(n);
-    lines.set(file, set);
+    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!hunk) continue;
+    old = hunk[1] === undefined ? 1 : Number(hunk[1]);
+    const start = Number(hunk[2]);
+    added = hunk[3] === undefined ? 1 : Number(hunk[3]);
+    if (added > 0) for (let n = start; n < start + added; n += 1) lines.add(n);
+    else for (const n of [start, start + 1]) if (n >= 1) lines.add(n);
   }
+  if (old > 0 || added > 0) throw new Error('the diff ends inside a hunk');
   return lines;
 }
 
@@ -613,9 +673,10 @@ export function countProblems(expected, actual) {
 // ------------------------------------------------------------------------------------ baseline
 
 // The baseline holds the undetected mutants a full run knows of, so that a full run's alarm means
-// one that is new. An entry is keyed as the maintainer's survivor-diff keys a survivor: the file,
-// the mutator, the source text it replaces and the replacement, each run of whitespace read as one
-// space, never the line, which every edit above it moves. Two mutants with one key are counted.
+// one that is new. An entry is keyed by the file, the mutator, the whole source text it replaces
+// and the replacement, each run of whitespace read as one space, never the line, which every edit
+// above it moves: the maintainer's survivor-diff keys a survivor so too, but by the first 80 and 60
+// characters. Two mutants with one key are counted.
 
 /** The baseline key of a mutant, given its file's source lines. */
 export function baselineKey(lines, m) {
