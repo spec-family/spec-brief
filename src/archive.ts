@@ -226,7 +226,7 @@ function scopeChangedFindings(corpus: Corpus, brief: Brief, request: ArchiveRequ
 }
 
 /** What a change to another brief's scope says, and which way it moved: `looser` from the scope the round found to the one it left, `narrower` the other way. */
-function otherChangeMessage(other: string, change: ScopeChange, at: string, looser: boolean): string {
+export function otherChangeMessage(other: string, change: ScopeChange, at: string, looser: boolean): string {
   const { field, pattern, undecided } = change;
   if (pattern === '**') {
     return looser
@@ -253,10 +253,11 @@ function otherChangeMessage(other: string, change: ScopeChange, at: string, loos
  */
 function otherScopeFindings(corpus: Corpus, brief: Brief, request: ArchiveRequest, severity: Severity): Finding[] {
   const revision = request.before?.revision;
-  if (revision === undefined) return [];
+  const others = request.others;
+  if (revision === undefined || others === undefined) return [];
   const at = revision.endsWith('^') ? `${revision.slice(0, 7)}^` : revision.slice(0, 7);
   const reading = readingIn(request.repoFiles ?? null);
-  return (request.others ?? []).flatMap(({ file, text }) => {
+  return others.flatMap(({ file, text }) => {
     const now = corpus.live.find((b) => b.file === file && b !== brief && (b.status === 'active' || b.status === 'deferred'));
     if (now === undefined || text === null) return [];
     const found = scopeOf(parseBrief(file, text, corpus.config, now.phase), reading);

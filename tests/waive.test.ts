@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyWaivers, type Plan, planArchive, scopeChangeMessage, WAIVABLE } from '../src/archive.js';
+import { applyWaivers, type Plan, otherChangeMessage, planArchive, scopeChangeMessage, WAIVABLE } from '../src/archive.js';
 import { findingJson } from '../src/report.js';
 import type { Finding } from '../src/types.js';
 import { config, corpusOf, goodBrief } from './helpers.js';
@@ -322,5 +322,33 @@ describe('a round that changed the scope of another brief', () => {
     expect(plan(wider, { rules: { 'other-scope-changed': 'off' } }).warnings).toEqual([]);
     expect(plan(wider, { rules: { 'other-scope-changed': 'error' } }).blocking.map((f) => f.rule)).toEqual(['other-scope-changed']);
     expect(WAIVABLE).not.toContain('other-scope-changed');
+  });
+
+  it('names the base by its short hash, its parent with a caret, and the brief the file is, not the brief archived', () => {
+    const C = 'briefs/003_c.md';
+    const wider = goodBrief({ affectedFiles: '[src/b/**, lib/**]', protectedFiles: '[src/b/schema.ts]' });
+    const run = (files: Record<string, string>, others: { file: string; text: string }[], revision = BASE): readonly Finding[] => {
+      const corpus = corpusOf({ [A]: own, ...files });
+      return planArchive(corpus, corpus.briefs[0]!, {
+        date: '2026-12-06',
+        changes: [A, ...Object.keys(files)].map((path) => ({ path, insertions: 1, deletions: 0 })),
+        before: { revision, text: own },
+        others,
+      }).warnings;
+    };
+    expect(table(run({ [B]: wider }, [{ file: B, text: found }], `${BASE}^`))).toEqual([
+      expect.stringContaining(`002's affectedFiles covers "lib/**", which it did not at fedcba9^ | a round does not change the scope another round runs under: restore affectedFiles in ${B} as fedcba9^ has it`),
+    ]);
+    // The third brief is the one changed: the second, unchanged, is not read in its place.
+    expect(run({ [B]: found, [C]: wider }, [{ file: C, text: found }]).map((f) => f.subject)).toEqual(['003 affectedFiles: lib/**']);
+    // The brief archived is not another brief, however it is given: its own scope is scope-changed's.
+    expect(run({ [B]: found }, [{ file: A, text: goodBrief({ affectedFiles: '[src/a/x.ts]' }) }]).filter((f) => f.rule === 'other-scope-changed')).toEqual([]);
+  });
+
+  it('says a change it could not decide is undecided, either way', () => {
+    const change = (field: 'affectedFiles' | 'protectedFiles', looser: boolean) => otherChangeMessage('002', { field, pattern: 'src/x/**', undecided: true }, 'abc1234', looser);
+    expect(change('protectedFiles', true)).toBe(`whether 002's protectedFiles still covers "src/x/**", as it did at abc1234, is undecided: the search met its budget`);
+    expect(change('affectedFiles', true)).toBe(`whether 002's affectedFiles covered "src/x/**" at abc1234 is undecided: the search met its budget`);
+    expect(change('affectedFiles', false)).toBe(change('protectedFiles', true).replace('protectedFiles', 'affectedFiles'));
   });
 });
