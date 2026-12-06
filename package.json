@@ -52,8 +52,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:mutation": "stryker run stryker.core.config.mjs",
-    "test:mutation:full": "stryker run",
+    "test:mutation": "stryker run",
     "schema": "npm run build && node scripts/write-schema.mjs",
     "selfcheck": "node ./bin/spec-brief.js lint",
     "prepublishOnly": "node -e \"if (process.env.GITHUB_ACTIONS !== 'true') { console.error('npm publish is refused outside GitHub Actions: a release is a v* tag, staged by CI with provenance.'); process.exit(1) }\" && npm run clean && npm run build"

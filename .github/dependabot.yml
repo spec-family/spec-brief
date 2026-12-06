@@ -51,6 +51,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # spec-core's mutation workflow is pinned at the commit the scripts under
+    # scripts/vendor/spec-core came from, and moves with them in a re-vendor,
+    # never alone (spec-core's ADR-0010; tests/mutation-gate.test.ts).
+    ignore:
+      - dependency-name: 'spec-family/spec-core*'
     groups:
       actions:
         patterns:

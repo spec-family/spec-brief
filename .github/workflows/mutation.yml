@@ -1,76 +1,34 @@
 name: Mutation
 
-# Two sweeps, recorded in docs/adr/0009-mutation-testing.md.
+# Every mutant, weekly and before each release, set beside the record of the
+# undetected mutants known when it was written (mutation-baseline.json).
+# spec-core's ADR-0010 is the family's gate; ADR-0009, amended 2026-12-06,
+# says what it replaced here.
 #
-# The core sweep mutates the pure modules and holds them to the unit suite;
-# its `break` in stryker.core.config.mjs is the gate.
+# A pull request's own gate is the `mutation` job in ci.yml: the mutants of
+# the lines it changes. This run is for what that gate cannot see: a change
+# that leaves code it did not touch undetected, a test weakened, a guard made
+# unreachable, a runner's image or its Node moved. A mutant undetected and not
+# in the record fails it. The red scheduled run is the alarm, and it blocks
+# no pull request; the report's `baseline.next.json` is the record the run
+# makes, for a pull request that kills, explains or records each new one. A
+# mutant gone from the record is listed, and the next record drops it.
 #
-# The full sweep mutates everything, the CLI and the engine included, against
-# the whole suite. Its tests spawn git and write to disk, so it is the slower,
-# by an order of magnitude on a Windows workstation and by a few minutes on a
-# hosted runner; its `break` in stryker.config.mjs is set from the first
-# hosted run (ADR-0009).
-#
-# Both run a mutant's test files the quickest first (vitest.mutation.config.ts;
-# ADR-0009, amended 2026-10-11).
-#
-# A score is of the mutants a sweep made, and Stryker makes none of what stands
-# under a TypeScript `as`. After each sweep its report is read for such places
-# (scripts/mutation-unmeasured.mjs), and one that is not recorded there fails
-# the job (ADR-0009, amended 2026-10-12).
-#
-# A score also does not say which mutants are undetected. After each sweep its
-# report is set beside that of main's newest sweep that passed
-# (scripts/mutation-compare.mjs), and the undetected mutants main's did not
-# have are named in the job's summary and its log (ADR-0009, amended
-# 2026-10-14).
+# The release calls this before it packs, so a version is staged only from a
+# commit with no undetected mutant the record does not hold. No push runs it:
+# main's pushes run no mutant at all.
 on:
-  # Every pull request, whatever it changes, so that nothing merges without
-  # both sweeps having read it: a source, a test, the lockfile and the
-  # vendored spec-core can each move a verdict, and the pull request that
-  # took vitest to 5, under which a sweep reads 4%, changed package.json and
-  # the lockfile alone (ADR-0009, amended 2026-10-07). The sweep is of the
-  # pull request merged into main, the commit GitHub checks out for one.
-  #
-  # No filter of paths, here or under `push`: a workflow that a filter skips
-  # leaves its checks pending, which a ruleset that required them would wait
-  # on for ever, and a list of the paths that matter is one more thing to keep
-  # true. tests/mutation-sweeps.test.ts holds both events to that, and
-  # briefs/002 has what a filter of documents would have saved: three pull
-  # requests of sixty.
-  pull_request:
-  # Main's own head, so that the next pull request has a report of main to be
-  # set beside, and a release is tagged on a commit both sweeps have read.
-  push:
-    branches: [main]
-  # Weekly, for what moves under a commit that does not: the runner's image
-  # and its Node. It also leaves a report of main inside the fourteen days an
-  # artifact is kept for here.
+  # Monday 03:00 UTC, an hour after spec-core's and an hour before
+  # spec-graph's, so that two full runs never share the organization's
+  # concurrent jobs (spec-core's ADR-0010).
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
-    inputs:
-      full:
-        description: Run the full sweep as well
-        type: boolean
-        default: true
-  # The release workflow sweeps the commit it publishes. A called workflow
-  # reads its own inputs and not its caller's, so the input is said again,
-  # for a rehearsal, which is a dispatch.
   workflow_call:
-    inputs:
-      full:
-        description: Run the full sweep as well
-        type: boolean
-        default: true
 
-# A newer push to a pull request ends the sweep of the push before it, and
-# no other's: for a pull request the ref is its merge branch,
-# refs/pull/<number>/merge. A push to main ends the sweep of the push before
-# it, whose commit it holds. The event keeps the schedule's run and a
-# dispatch on main apart from a push there, and the workflow's name, which
-# for a called workflow is its caller's, keeps a release's sweep apart from
-# all of them.
+# The event keeps the schedule's run and a dispatch apart, and the workflow's
+# name, which for a called workflow is its caller's, keeps a release's run
+# apart from both.
 concurrency:
   group: mutation-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -80,18 +38,26 @@ permissions:
   contents: read
 
 jobs:
-  core:
-    # The image the hosted sweeps in ADR-0009 were measured on. Another image
-    # is another measurement: spec-core's ADR-0008 says what moving takes.
+  # spec-core's workflow, at the commit the vendored scripts came from, which
+  # tests/mutation-gate.test.ts holds together.
+  full:
+    uses: spec-family/spec-core/.github/workflows/mutation.yml@103527dbcab6dee4c212b79f39814c189166f2c4 # scripts/vendor/spec-core/VENDOR.json
+    with:
+      scope: full
+      baseline: mutation-baseline.json
+      gate-baseline: true
+
+  # Stryker makes no mutant of what stands under a TypeScript `as`, and no
+  # report says so. The merged report of every mutant is read for such places
+  # (scripts/mutation-unmeasured.mjs), and one LEFT does not record fails the
+  # job (ADR-0009, amended 2026-10-12). `npm test` reads the sources for the
+  # same; this reads what the run itself was handed. Where the run found a
+  # new undetected mutant too, the report is what it read.
+  unmeasured:
+    needs: full
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    # The comparison below fetches the report of another run, main's, which
-    # by GitHub's table of what each endpoint takes is for a token that may
-    # read Actions. A job that names its permissions has no other, so the
-    # one every job has is said again.
-    permissions:
-      contents: read
-      actions: read
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,75 +73,10 @@ jobs:
       # 11 run none either (tests/npm.test.ts).
       - run: npm ci --ignore-scripts
 
-      - name: Core mutation sweep
-        run: npm run test:mutation
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-report
+          path: ${{ runner.temp }}/report
 
-      # Where the sweep failed its own gate too: the report is what it read.
       - name: Count what stood under an as, which no mutant is made of
-        if: ${{ !cancelled() }}
-        run: node scripts/mutation-unmeasured.mjs reports/mutation-core/mutation.json
-
-      # Where the score is under the `break` too, which is when the list is
-      # wanted most, and not where the sweep wrote no report. It fails the
-      # job for no mutant, and where main has no report to fetch it says
-      # that nothing was compared.
-      - name: Name the undetected mutants that are new against main
-        if: ${{ !cancelled() && hashFiles('reports/mutation-core/mutation.json') != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/mutation-compare.mjs --main mutation-core reports/mutation-core/mutation.json
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: mutation-core
-          path: reports/mutation-core/
-          if-no-files-found: ignore
-
-  full:
-    # Only a dispatch can leave this sweep out, by its input. A job that a
-    # condition skips reports success, so no other event is given the choice.
-    if: github.event_name != 'workflow_dispatch' || inputs.full
-    runs-on: ubuntu-24.04
-    # Headroom for a bad runner, not a budget: the eight hosted full sweeps
-    # under 2026-10-14 in ADR-0009 took 15 to 23 minutes, on runners whose
-    # first run of the suite took from 10 to 17 seconds. A sweep that keeps
-    # passing 45 wants shards, not this number raising.
-    timeout-minutes: 90
-    # As the core sweep's job has them, and for its reason.
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: npm
-
-      - run: npm ci --ignore-scripts
-
-      - name: Full mutation sweep
-        run: npm run test:mutation:full
-
-      # Where the sweep failed its own gate too: the report is what it read.
-      - name: Count what stood under an as, which no mutant is made of
-        if: ${{ !cancelled() }}
-        run: node scripts/mutation-unmeasured.mjs reports/mutation/mutation.json
-
-      # As in the core sweep's job.
-      - name: Name the undetected mutants that are new against main
-        if: ${{ !cancelled() && hashFiles('reports/mutation/mutation.json') != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/mutation-compare.mjs --main mutation-full reports/mutation/mutation.json
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: mutation-full
-          path: reports/mutation/
-          if-no-files-found: ignore
+        run: node scripts/mutation-unmeasured.mjs "$RUNNER_TEMP/report/merged.json"

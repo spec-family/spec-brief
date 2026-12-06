@@ -6,21 +6,19 @@ import { dirname, join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaseSequencer, type TestModule, type TestModuleState, type TestSpecification, type Vitest } from 'vitest/node';
 
-import strykerCore from '../stryker.core.config.mjs';
 import stryker from '../stryker.config.mjs';
 import vitestConfig from '../vitest.config.js';
-import vitestCore from '../vitest.core.config.js';
 import vitestMutation, { lastRun, QuickestFirst, readRecord, RECORD_FILE, recordFile, writeRecord } from '../vitest.mutation.config.js';
 
 /**
- * The order a mutant's test files run in, in both sweeps (ADR-0009, amended
- * 2026-10-11): a file that failed last first, then the quickest.
+ * The order a mutant's test files run in, in a mutation run (ADR-0009,
+ * amended 2026-10-11): a file that failed last first, then the quickest.
  *
- * The order is the sweeps' and no mutant is under it. This file reaches
- * nothing under src/, so it cannot kill one, and it loads vitest's node side
- * to set the order beside vitest's own: it is left out of both sweeps'
- * suites, where every static mutant would run it. What the sweeps report is
- * held here too, as vitest resolves it from the same two files.
+ * The order is the mutation suite's and no mutant is under it. This file
+ * reaches nothing under src/, so it cannot kill one, and it loads vitest's
+ * node side to set the order beside vitest's own: it is left out of the
+ * mutation suite, where every static mutant would run it. What a mutation
+ * run reports is held here too, as vitest resolves it from the same file.
  */
 
 const REPOSITORY = join(import.meta.dirname, '..');
@@ -162,7 +160,7 @@ describe("the order a mutant's test files run in", () => {
   });
 
   it('gives a shard of the suite the files vitest gives it', async () => {
-    // Neither sweep hands vitest a shard; one that did would split as vitest does.
+    // Stryker hands vitest no shard; a run that did would split as vitest does.
     const { ctx, files } = worker(TIMED);
     const theirs = names(await new BaseSequencer(ctx).shard(files));
     expect(theirs).toHaveLength(3);
@@ -255,7 +253,7 @@ describe("the order a mutant's test files run in", () => {
     return Object.fromEntries(Object.entries(record).map(([id, failed]) => [id.slice(id.lastIndexOf('/') + 1, -'.test.ts'.length), failed]));
   }
 
-  it.each(['vitest.mutation.config.ts', 'vitest.core.config.ts'])(
+  it.each(['vitest.mutation.config.ts'])(
     "runs first, inside the next run, the file that failed in the run before, then the quicker, in runs narrowed as Stryker narrows them, where vitest 5's cache keeps an older failure (%s)",
     (config) => {
       const runs = asStrykerRuns(config, sandbox(), ['holds$', 'short holds$|long breaks$', 'holds$', 'short holds$|long quick$', 'holds$']);
@@ -282,7 +280,7 @@ describe("the order a mutant's test files run in", () => {
     },
   );
 
-  it.each(['vitest.mutation.config.ts', 'vitest.core.config.ts'])(
+  it.each(['vitest.mutation.config.ts'])(
     'begins a worker Stryker starts with the record the workers before it left in the sandbox, and a process that is not one of its workers with none, writing none (%s)',
     (config) => {
       const work = sandbox();
@@ -373,13 +371,11 @@ describe("the order's record, shared through a file", () => {
 });
 
 describe('the suites that run in this order', () => {
-  it('are the two sweeps, each of which runs every file of its suite for a static mutant', () => {
+  it('are the mutation suite, which runs every file of its suite for a static mutant', () => {
     // `related: false`: Stryker hands vitest the files itself, and with
     // perTest coverage a mutant no test covers alone runs them all.
     expect(stryker.vitest).toEqual({ configFile: 'vitest.mutation.config.ts', related: false });
-    expect(strykerCore.vitest).toEqual({ configFile: 'vitest.core.config.ts', related: false });
     expect(vitestMutation.test?.sequence).toEqual({ sequencer: QuickestFirst });
-    expect(vitestCore.test?.sequence).toEqual({ sequencer: QuickestFirst });
   });
 
   it('and not the suite `npm test` runs, which reports every failure and runs its files side by side', () => {
@@ -389,27 +385,29 @@ describe('the suites that run in this order', () => {
   it("name the reporter that keeps the order's record beside vitest's default, which the suite `npm test` runs does not", () => {
     // The next describe holds both to what vitest makes of them on a runner.
     expect(vitestMutation.test?.reporters).toEqual(['default', lastRun]);
-    expect(vitestCore.test?.reporters).toEqual(['default', lastRun]);
     expect(vitestConfig.test?.reporters).toBeUndefined();
   });
 
   it('leave this file out, which no mutant can fail', () => {
-    expect(vitestCore.test?.exclude).toContain('tests/mutation-order.test.ts');
     expect(vitestMutation.test?.exclude).toContain('tests/mutation-order.test.ts');
   });
 
-  it('allow a mutant the same time, so that neither calls timed out what the other lets run to its end', () => {
-    // A timeout is scored as a detection. With three seconds of its own the
-    // core sweep scored so mutants that survive the full sweep, and static
-    // mutants a test kills once a file the worker had not timed gets its turn
-    // (ADR-0009, amended 2026-10-11).
-    expect(strykerCore.timeoutMS).toBe(stryker.timeoutMS);
-    // Longer only costs minutes; shorter is a measurement first.
+  it("stop a test that waits on what never comes before Stryker's clock ends the mutant, so that it is a kill and not a Timeout the gate fails", () => {
+    // A Timeout of the clock is never caught (spec-core's ADR-0010), and the
+    // clock is `timeoutMS` over the covering tests' own time. With three
+    // seconds the old core sweep scored mutants that survive, and mutants a
+    // test kills, as timed out (ADR-0009, amended 2026-10-11): longer only
+    // costs minutes; shorter is a measurement first.
     expect(stryker.timeoutMS).toBeGreaterThanOrEqual(20_000);
+    const bounds = [vitestMutation.test?.testTimeout, vitestMutation.test?.hookTimeout];
+    for (const bound of bounds) {
+      expect(bound).toBeGreaterThan(0);
+      expect(bound).toBeLessThan(stryker.timeoutMS ?? 0);
+    }
   });
 });
 
-describe('what the sweeps report', () => {
+describe('what a mutation run reports', () => {
   /**
    * The reporters vitest gives a run of a suite on a GitHub runner, where
    * every step has GITHUB_ACTIONS set to true, resolved by vitest itself from
@@ -430,15 +428,14 @@ describe('what the sweeps report', () => {
     return JSON.parse(out.slice(out.lastIndexOf('@reporters@') + '@reporters@'.length)) as string[];
   }
 
-  it("is vitest's default reporter and the order's record alone, in both sweeps, so that no mutant's run adds a summary to the step's", () => {
+  it("is vitest's default reporter and the order's record alone, so that no mutant's run adds a summary to the step's", () => {
     // Where a suite names none, vitest adds its github-actions reporter on a
     // runner, and it appends a summary of every run to the step's own: the
-    // core sweep's came to 1,049k and the full sweep's to 1,403k on main's
+    // old core sweep's came to 1,049k and the full sweep's to 1,403k on main's
     // push of cab7f8b, where GitHub uploads 1MiB a step, and each job ended
     // on an error annotation that said so (vitest.mutation.config.ts). The
     // record is the reporter given inline, as the test above has it.
     expect(onARunner('vitest.mutation.config.ts')).toEqual(['default', 'inline']);
-    expect(onARunner('vitest.core.config.ts')).toEqual(['default', 'inline']);
   });
 
   it('and not the suite `npm test` runs, whose run on a runner keeps the annotations and the summary vitest gives it', () => {

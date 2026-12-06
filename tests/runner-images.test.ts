@@ -17,7 +17,6 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import vitestCore from '../vitest.core.config.js';
 
 const ROOT = join(import.meta.dirname, '..');
 
@@ -165,9 +164,7 @@ describe('the workflows here', () => {
     expect(fromMatrix).toHaveLength(1);
     expect(labels.filter(({ matrix }) => !matrix)).toHaveLength(written.length - fromMatrix.length);
     expect(written.length).toBeGreaterThanOrEqual(7);
-    // This file reads the disk, so it stays out of the unit suite.
-    expect(vitestCore.test?.exclude).toContain('tests/runner-images.test.ts');
-    // The suite runs where its coverage and its sweep are measured.
+    // The suite runs where its coverage and its mutation run are measured.
     expect(labels.filter(({ matrix }) => matrix).map(({ label }) => label)).toContain(GATES);
   });
 

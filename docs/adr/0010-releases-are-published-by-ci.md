@@ -166,6 +166,29 @@ by a workflow of the same shape on the pull request (run 38453489165), and
 that workflow removed: both sweeps ran from the call and the job after them
 started when they had passed. The first rehearsal after it shows the rest.
 
+*Amended 2026-12-06.* `sweep` runs every mutant of the tagged commit, through
+`mutation.yml` and spec-core's workflow, and passes when no undetected mutant
+is missing from `mutation-baseline.json` (spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[ADR-0009](0009-mutation-testing.md), amended 2026-12-06). A new one is
+killed, explained beside its line or recorded, in a pull request before the
+tag. The job names `contents: read` alone: nothing in the run fetches
+another run's report.
+
+*Amended 2026-12-06: main's CI is read, not run again.* The `ci` job no
+longer calls `ci.yml`. It reads main's run of `ci.yml` for the commit being
+published, matched by the commit's SHA and the event `push` on main, never
+the newest run; it waits while that run is running, passes when it passed,
+and fails when it is missing, cancelled or failed, saying to re-run it and
+then this job. Nothing runs CI again in its place. The call ran all twelve
+legs again, macOS's among them, for a commit main had already run them on.
+It was there because a push to main ended the run of the push before it, so
+a tagged commit could have none that finished. A push to main, or a run by
+hand, now has a concurrency group of its own commit, and no later push ends
+it; a pull request's runs still replace their own. The job names
+`actions: read` alone, to read the runs, and waits up to 90 minutes, for a
+queue of macOS runners.
+
 *Amended 2026-10-26.* From 0.12.0 the package is `@spec-family/spec-brief`,
 published from the repository `spec-family/spec-brief`: that day the family
 moved to a GitHub organization and an npm scope of its own, and its versions
