@@ -312,6 +312,10 @@ describe('a round that changed the scope of another brief', () => {
     expect(plan(goodBrief({ status: 'draft', affectedFiles: '[lib/**]' })).warnings).toEqual([]);
     expect(plan(wider, { text: null }).warnings).toEqual([]);
     expect(plan(wider, { others: false }).warnings).toEqual([]);
+    // With no base, there is no scope the round found to compare with.
+    const unbased = corpusOf({ [A]: own, [B]: wider });
+    const unread = planArchive(unbased, unbased.briefs[0]!, { date: '2026-12-06', changes: [A, B].map((path) => ({ path, insertions: 1, deletions: 0 })), others: [{ file: B, text: found }] });
+    expect([...unread.warnings, ...unread.blocking].filter((f) => f.rule === 'other-scope-changed')).toEqual([]);
     // Deferred is a promise too.
     expect(plan(goodBrief({ status: 'deferred', affectedFiles: '[src/b/**, lib/**]', protectedFiles: '[src/b/schema.ts]' })).warnings.map((f) => f.rule)).toEqual(['other-scope-changed']);
   });
