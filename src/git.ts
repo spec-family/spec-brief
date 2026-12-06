@@ -85,6 +85,7 @@ function run(cwd: string, args: readonly string[], input?: string): Promise<Run>
     // uncaught and ended the process. What git printed is its answer, so the
     // error is taken and nothing is done with it; the mutant that gives the
     // handler a body of `undefined` does nothing either, and is equivalent.
+    // Stryker disable next-line StringLiteral: with no handler the EPIPE ends the test worker, and Stryker 10.1's vitest runner cannot print that error (a TypeError in its errorToString), so the mutant ends in a RuntimeError, never a verdict, though the tests that run git outside a repository crash on it
     child.stdin!.on('error', () => {});
     // A command that reads its input reads to the end of it, which only this
     // gives it; the others read none.

@@ -1,4 +1,404 @@
 {
  "schemaVersion": 1,
- "entries": []
+ "entries": [
+  {
+   "file": "src/archive.ts",
+   "mutator": "EqualityOperator",
+   "original": "task.line < s.end",
+   "replacement": "task.line <= s.end",
+   "count": 1
+  },
+  {
+   "file": "src/archive.ts",
+   "mutator": "EqualityOperator",
+   "original": "task.line > s.heading.line",
+   "replacement": "task.line >= s.heading.line",
+   "count": 1
+  },
+  {
+   "file": "src/archive.ts",
+   "mutator": "Regex",
+   "original": "/^[ \\t]*(?:(?:[-*+]|\\d{1,9}[.)])[ \\t]+)?/",
+   "replacement": "/[ \\t]*(?:(?:[-*+]|\\d{1,9}[.)])[ \\t]+)?/",
+   "count": 1
+  },
+  {
+   "file": "src/archive.ts",
+   "mutator": "StringLiteral",
+   "original": "'pending'",
+   "replacement": "\"\"",
+   "count": 1
+  },
+  {
+   "file": "src/brief.ts",
+   "mutator": "EqualityOperator",
+   "original": "i > open",
+   "replacement": "i >= open",
+   "count": 1
+  },
+  {
+   "file": "src/cli.ts",
+   "mutator": "ConditionalExpression",
+   "original": "revisions.size === 0",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/cli.ts",
+   "mutator": "ConditionalExpression",
+   "original": "token.value === undefined",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/cli.ts",
+   "mutator": "OptionalChaining",
+   "original": "engine.git?.commits?.(asked)",
+   "replacement": "engine.git?.commits(asked)",
+   "count": 1
+  },
+  {
+   "file": "src/cli.ts",
+   "mutator": "StringLiteral",
+   "original": "'utf8'",
+   "replacement": "\"\"",
+   "count": 1
+  },
+  {
+   "file": "src/collisions.ts",
+   "mutator": "EqualityOperator",
+   "original": "i < scoped.length",
+   "replacement": "i <= scoped.length",
+   "count": 1
+  },
+  {
+   "file": "src/config.ts",
+   "mutator": "AssignmentOperator",
+   "original": "depth += 1",
+   "replacement": "depth -= 1",
+   "count": 1
+  },
+  {
+   "file": "src/config.ts",
+   "mutator": "ConditionalExpression",
+   "original": "parent === directory",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/config.ts",
+   "mutator": "EqualityOperator",
+   "original": "depth < 256",
+   "replacement": "depth <= 256",
+   "count": 1
+  },
+  {
+   "file": "src/corpus.ts",
+   "mutator": "ArrayDeclaration",
+   "original": "[]",
+   "replacement": "[\"Stryker was here\"]",
+   "count": 1
+  },
+  {
+   "file": "src/corpus.ts",
+   "mutator": "CallExpression",
+   "original": "previous.set(next, node);",
+   "replacement": ";",
+   "count": 1
+  },
+  {
+   "file": "src/corpus.ts",
+   "mutator": "ConditionalExpression",
+   "original": "!index.has(brief)",
+   "replacement": "true",
+   "count": 1
+  },
+  {
+   "file": "src/corpus.ts",
+   "mutator": "ConditionalExpression",
+   "original": "b.id !== null",
+   "replacement": "true",
+   "count": 1
+  },
+  {
+   "file": "src/corpus.ts",
+   "mutator": "EqualityOperator",
+   "original": "a.file < b.file",
+   "replacement": "a.file <= b.file",
+   "count": 1
+  },
+  {
+   "file": "src/corpus.ts",
+   "mutator": "EqualityOperator",
+   "original": "a.path < b.path",
+   "replacement": "a.path <= b.path",
+   "count": 1
+  },
+  {
+   "file": "src/engine.ts",
+   "mutator": "BlockStatement",
+   "original": "{ // Absent, or not to be reached: the search goes on either way. An empty // catch would answer `undefined`, which the search reads the same. return false; }",
+   "replacement": "{}",
+   "count": 1
+  },
+  {
+   "file": "src/engine.ts",
+   "mutator": "EqualityOperator",
+   "original": "a.path < b.path",
+   "replacement": "a.path <= b.path",
+   "count": 1
+  },
+  {
+   "file": "src/engine.ts",
+   "mutator": "Regex",
+   "original": "/^\\d{4}-\\d{2}-\\d{2}$/",
+   "replacement": "/\\d{4}-\\d{2}-\\d{2}$/",
+   "count": 1
+  },
+  {
+   "file": "src/engine.ts",
+   "mutator": "Regex",
+   "original": "/^\\d{4}-\\d{2}-\\d{2}$/",
+   "replacement": "/^\\d{4}-\\d{2}-\\d{2}/",
+   "count": 1
+  },
+  {
+   "file": "src/fs.ts",
+   "mutator": "ArithmeticOperator",
+   "original": "15 * attempt",
+   "replacement": "15 / attempt",
+   "count": 1
+  },
+  {
+   "file": "src/fs.ts",
+   "mutator": "BlockStatement",
+   "original": "{ await new Promise((done) => setTimeout(done, ms)); }",
+   "replacement": "{}",
+   "count": 1
+  },
+  {
+   "file": "src/fs.ts",
+   "mutator": "BooleanLiteral",
+   "original": "true",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/fs.ts",
+   "mutator": "ObjectLiteral",
+   "original": "{ flag: 'wx' }",
+   "replacement": "{}",
+   "count": 1
+  },
+  {
+   "file": "src/fs.ts",
+   "mutator": "ObjectLiteral",
+   "original": "{ force: true }",
+   "replacement": "{}",
+   "count": 1
+  },
+  {
+   "file": "src/fs.ts",
+   "mutator": "StringLiteral",
+   "original": "'wx'",
+   "replacement": "\"\"",
+   "count": 1
+  },
+  {
+   "file": "src/git.ts",
+   "mutator": "BooleanLiteral",
+   "original": "true",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/git.ts",
+   "mutator": "ConditionalExpression",
+   "original": "remote === null",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/glob.ts",
+   "mutator": "CallExpression",
+   "original": "indexes.set(files, index);",
+   "replacement": ";",
+   "count": 1
+  },
+  {
+   "file": "src/glob.ts",
+   "mutator": "ConditionalExpression",
+   "original": "!read.ok",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/glob.ts",
+   "mutator": "ConditionalExpression",
+   "original": "known !== undefined",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/glob.ts",
+   "mutator": "EqualityOperator",
+   "original": "(paths[middle] as string) < prefix",
+   "replacement": "paths[middle] as string <= prefix",
+   "count": 1
+  },
+  {
+   "file": "src/glob.ts",
+   "mutator": "EqualityOperator",
+   "original": "i < pattern.length",
+   "replacement": "i <= pattern.length",
+   "count": 1
+  },
+  {
+   "file": "src/links.ts",
+   "mutator": "EqualityOperator",
+   "original": "common < from.length",
+   "replacement": "common <= from.length",
+   "count": 1
+  },
+  {
+   "file": "src/lint.ts",
+   "mutator": "EqualityOperator",
+   "original": "RANK[a] <= RANK[b]",
+   "replacement": "RANK[a] < RANK[b]",
+   "count": 1
+  },
+  {
+   "file": "src/plugins.ts",
+   "mutator": "AssignmentOperator",
+   "original": "depth += 1",
+   "replacement": "depth -= 1",
+   "count": 1
+  },
+  {
+   "file": "src/plugins.ts",
+   "mutator": "ConditionalExpression",
+   "original": "parent === directory",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/plugins.ts",
+   "mutator": "EqualityOperator",
+   "original": "depth < 256",
+   "replacement": "depth <= 256",
+   "count": 1
+  },
+  {
+   "file": "src/plugins.ts",
+   "mutator": "EqualityOperator",
+   "original": "key.length > best.key.length",
+   "replacement": "key.length >= best.key.length",
+   "count": 1
+  },
+  {
+   "file": "src/plugins.ts",
+   "mutator": "StringLiteral",
+   "original": "'utf8'",
+   "replacement": "\"\"",
+   "count": 1
+  },
+  {
+   "file": "src/report.ts",
+   "mutator": "Regex",
+   "original": "/^\\d+/",
+   "replacement": "/\\d+/",
+   "count": 1
+  },
+  {
+   "file": "src/report.ts",
+   "mutator": "StringLiteral",
+   "original": "''",
+   "replacement": "\"Stryker was here!\"",
+   "count": 1
+  },
+  {
+   "file": "src/rules.ts",
+   "mutator": "ConditionalExpression",
+   "original": "brief.id !== null",
+   "replacement": "true",
+   "count": 1
+  },
+  {
+   "file": "src/rules.ts",
+   "mutator": "ConditionalExpression",
+   "original": "brief.id === null",
+   "replacement": "false",
+   "count": 1
+  },
+  {
+   "file": "src/rules.ts",
+   "mutator": "EqualityOperator",
+   "original": "t.line < s.end",
+   "replacement": "t.line <= s.end",
+   "count": 1
+  },
+  {
+   "file": "src/rules.ts",
+   "mutator": "EqualityOperator",
+   "original": "t.line > s.heading.line",
+   "replacement": "t.line >= s.heading.line",
+   "count": 1
+  },
+  {
+   "file": "src/schedule.ts",
+   "mutator": "CallExpression",
+   "original": "pending.splice(pending.indexOf(next), 1);",
+   "replacement": ";",
+   "count": 1
+  },
+  {
+   "file": "src/schema.ts",
+   "mutator": "ConditionalExpression",
+   "original": "case 'any': return 'anything';",
+   "replacement": "/* v8 ignore next 2 -- \"any\" accepts every value, so no message ever names it. */ case 'any':",
+   "count": 1
+  },
+  {
+   "file": "src/schema.ts",
+   "mutator": "StringLiteral",
+   "original": "'any'",
+   "replacement": "\"\"",
+   "count": 1
+  },
+  {
+   "file": "src/schema.ts",
+   "mutator": "StringLiteral",
+   "original": "'anything'",
+   "replacement": "\"\"",
+   "count": 1
+  },
+  {
+   "file": "src/scope.ts",
+   "mutator": "CallExpression",
+   "original": "byGlob.set(glob, found);",
+   "replacement": ";",
+   "count": 1
+  },
+  {
+   "file": "src/scope.ts",
+   "mutator": "CallExpression",
+   "original": "matched.set(files, byGlob);",
+   "replacement": ";",
+   "count": 1
+  },
+  {
+   "file": "src/scope.ts",
+   "mutator": "ConditionalExpression",
+   "original": "byGlob === undefined",
+   "replacement": "true",
+   "count": 1
+  },
+  {
+   "file": "src/scope.ts",
+   "mutator": "ConditionalExpression",
+   "original": "found === undefined",
+   "replacement": "true",
+   "count": 1
+  }
+ ]
 }
