@@ -180,7 +180,9 @@ longer calls `ci.yml`. It reads main's run of `ci.yml` for the commit being
 published, matched by the commit's SHA and the event `push` on main, never
 the newest run; it waits while that run is running, passes when it passed,
 and fails when it is missing, cancelled or failed, saying to re-run it and
-then this job. Nothing runs CI again in its place. The call ran all twelve
+then this job. Nothing runs CI again in its place. A run that is missing is
+waited on for ten minutes first: a tag pushed as soon as its commit reaches
+main can come before GitHub makes the run or lists it. The call ran all twelve
 legs again, macOS's among them, for a commit main had already run them on.
 It was there because a push to main ended the run of the push before it, so
 a tagged commit could have none that finished. A push to main, or a run by

@@ -60,8 +60,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # Main's own run of the commit: its push, by the commit's SHA, never
         # the newest run nor one started by hand from elsewhere. A re-run of
-        # it keeps its event and SHA, and reports its last attempt.
+        # it keeps its event and SHA, and reports its last attempt. A tag
+        # pushed as soon as its commit reaches main can come before GitHub
+        # makes that run or lists it, so no run at all is waited on for ten
+        # minutes, and only then fails; a run that ended otherwise than in
+        # success fails at once.
         run: |
+          waited=0
           while :; do
             runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
               --jq '[.workflow_runs[] | select(.event == "push" and .head_branch == "main")]')"
@@ -70,9 +75,14 @@ jobs:
               echo "Main's CI passed on $GITHUB_SHA: $passed" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
+            if [ "$(jq 'length' <<< "$runs")" = 0 ] && [ "$waited" -lt 600 ]; then
+              sleep 30
+              waited=$((waited + 30))
+              continue
+            fi
             if [ "$(jq '[.[] | select(.status != "completed")] | length' <<< "$runs")" = 0 ]; then
               ended="$(jq -r 'map(.event + " " + (.conclusion // "none") + " " + .html_url) | join("; ")' <<< "$runs")"
-              echo "::error::main's CI run of $GITHUB_SHA did not pass (${ended:-there is no push run of it on main}). Re-run that run of ci.yml (Actions, CI, the run, Re-run jobs), then re-run this job."
+              echo "::error::main's CI run of $GITHUB_SHA did not pass (${ended:-there is no push run of it on main, ten minutes on}). Re-run that run of ci.yml (Actions, CI, the run, Re-run jobs), then re-run this job."
               exit 1
             fi
             sleep 60
