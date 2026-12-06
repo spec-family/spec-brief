@@ -108,6 +108,13 @@
   },
   {
    "file": "src/corpus.ts",
+   "mutator": "CallExpression",
+   "original": "stack.push(v);",
+   "replacement": ";",
+   "count": 1
+  },
+  {
+   "file": "src/corpus.ts",
    "mutator": "ConditionalExpression",
    "original": "!index.has(brief)",
    "replacement": "true",
