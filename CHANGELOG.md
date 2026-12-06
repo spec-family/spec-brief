@@ -94,6 +94,10 @@ what a run reports.
   character, which spec-brief left to the search, is a literal one of the
   name. A pair the search would have left `collision-undecided` at its
   budget can now be proved apart, never the other way.
+- **Lines are numbered in less than half the time.** spec-core's `text`
+  finds each line end with the engine's own search, where it read the
+  file a character at a time. Every line and column a finding gives is
+  the same.
 
 ### Development
 
