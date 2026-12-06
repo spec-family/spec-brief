@@ -344,3 +344,18 @@ The test is checked against brute force over generated patterns
 (`tests/scope.test.ts`): it never calls a pair apart that a path of the
 enumeration matches both of. Two briefs of 3,000 patterns now compare in
 under a second.
+
+## Amended 2026-12-06: spec-core proves a pair apart
+
+The test of the amendment of 2026-11-12, what each pattern fixes of every
+path it matches, moved into spec-core's witness search (`globsApart`, its
+ADR-0003, amended 2026-12-06), which asks it of every pair of globs before
+searching, for every tool of the family. spec-brief's copy, which read a
+pattern's text, is gone. spec-core reads the parsed tokens of each brace
+alternative, so it fixes a name where spec-brief's copy fixed none: an
+escaped character is a literal one of the name, and a brace whose
+alternatives end in different directories is read alternative by
+alternative. It proves more pairs apart, never one that shares a path:
+spec-core checks it against its witness search over every pair of a pattern
+alphabet, and `tests/scope.test.ts` still checks it against brute force over
+generated scopes, through spec-brief's own literal readings.

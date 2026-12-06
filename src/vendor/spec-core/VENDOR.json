@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/spec-family/spec-core",
-  "commit": "b271d5c345fd717cb28ab045b7e5b5fcf2db537b",
+  "commit": "ff7a508053b70308afe668dbeef06a5a3293a1a6",
   "modules": {
     "color": {
       "files": {
