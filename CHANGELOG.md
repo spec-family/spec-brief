@@ -98,6 +98,14 @@ what a run reports.
   finds each line end with the engine's own search, where it read the
   file a character at a time. Every line and column a finding gives is
   the same.
+- **The mutation gate's scripts follow spec-core 9eaf687.** A full run
+  can hold a worker's crash where a baseline of schemaVersion 2 records
+  the mutant as a crash or a Timeout of the clock, and the baseline it
+  writes records each entry's kind. `mutation-baseline.json` stays at
+  schemaVersion 1, which reads as before, until a full run records it
+  again. The vendored Markdown scanner changed in comments only.
+  Development tooling only: nothing spec-brief writes or reports changed.
+  Upgrading: nothing to do.
 
 ### Development
 
