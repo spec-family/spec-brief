@@ -762,12 +762,26 @@ describe('names one file in two cases', () => {
       '  002    C    \u00b7',
       '  C 001 "src/Loans.js" and 002 "src/loans.js" name src/loans.js where case is ignored',
     ]);
+    // On the later brief's affectedFiles line, with what to do about it.
+    expect(collisionFindings(corpus, report).map((f) => [f.file, f.line, f.hint])).toEqual([
+      ['briefs/002_b.md', 4, 'write the two names in one case, or run the two in different waves'],
+    ]);
     // Globs too.
     expect(told(pair('["SRC/**/*.TS"]', '[src/api/x.ts]')).map((t) => t.split(':')[0])).toEqual(['collision-case warning 002']);
-    // Every pair of patterns, in one finding.
-    expect(told(pair('[src/A.ts, src/B.ts]', '[src/a.ts, src/b.ts]'))).toEqual([
+    // Every pair of patterns, in one finding, and under one mark.
+    const two = pair('[src/A.ts, src/B.ts]', '[src/a.ts, src/b.ts]');
+    expect(told(two)).toEqual([
       'collision-case warning 002: names a file 001 names in wave 1 in another case, which Windows and macOS hold as one file: "src/a.ts" and 001\'s "src/A.ts" name src/a.ts; "src/b.ts" and 001\'s "src/B.ts" name src/b.ts',
     ]);
+    expect(prettyMatrix(collisions(two), plainStyle).split('\n').slice(-2)).toEqual([
+      '  C 001 "src/A.ts" and 002 "src/a.ts" name src/a.ts where case is ignored',
+      '    001 "src/B.ts" and 002 "src/b.ts" name src/b.ts where case is ignored',
+    ]);
+    // A literal path in lower case is read as the tree has it: a file names
+    // no file beneath it, and a directory names every one.
+    expect(told(pair('[src/Loans]', '[src/loans/x.ts]'))).toEqual([]);
+    const tree = pair('[src/Loans]', '[src/loans/x.ts]');
+    expect(collisionFindings(tree, collisions(tree, { repoFiles: ['src/loans/x.ts'] })).map((f) => `${f.rule} ${f.brief ?? '-'}`)).toEqual(['collision-case 002']);
     // A protection is lowered as the patterns are: what one brief keeps out in one case it keeps out in every case.
     const kept = corpusOf({
       'briefs/001_a.md': goodBrief({ wave: '1', affectedFiles: '["SRC/*.js"]', protectedFiles: '[SRC/Loans.js]' }),
