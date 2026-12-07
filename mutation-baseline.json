@@ -386,14 +386,6 @@
    "count": 1
   },
   {
-   "file": "src/schedule.ts",
-   "mutator": "ArrowFunction",
-   "original": "(b) => (b.wave === null ? [] : [b.wave])",
-   "replacement": "() => undefined",
-   "kind": "clock",
-   "count": 1
-  },
-  {
    "file": "src/schema.ts",
    "mutator": "ConditionalExpression",
    "original": "case 'any': return 'anything';",

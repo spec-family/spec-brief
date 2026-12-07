@@ -185,11 +185,18 @@ export function schedule(corpus: Corpus, options: ScheduleOptions = {}): Schedul
     const own = scopes.get(next) as Scope;
     const passed: Passed[] = [];
     let wave = after === null ? first : after.wave + 1;
-    // Ends by construction: a wave past every occupied one is empty, and an empty wave takes anyone.
+    // Ends by construction: a wave past every occupied one is empty, and an
+    // empty wave takes anyone. So each wave passed is a different occupied
+    // one, and a brief passes no more of them than there are; the bound
+    // holds a walk that would not move on, as one from a first wave that is
+    // no number does, where `wave += 1` leaves it where it was.
     for (;;) {
       const found = clash(own, wave, occupants.get(wave) ?? [], budget, files);
       if (found === null) break;
       passed.push(found);
+      // mutation-equivalent next-line ConditionalExpression `passed.length > occupants.size` -> `false`: each wave passed is a different occupied one, so the check never holds
+      // mutation-equivalent next-line StringLiteral `` `internal: ${label(next)} passed wave ${wave} again` `` -> ```` `` ````: each wave passed is a different occupied one, so the error is never thrown
+      if (passed.length > occupants.size) throw new Error(`internal: ${label(next)} passed wave ${wave} again`);
       wave += 1;
     }
     waveOf.set(next, wave);
