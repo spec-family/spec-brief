@@ -11,7 +11,20 @@ release that can turn a run red. This is the family's policy, recorded in
 releases up to 0.2.7 came before it, and several of their patches changed
 what a run reports.
 
-## Unreleased
+## 0.16.0
+
+What 0.15.0 warned of now fails a run without `--strict`: `empty-scope`,
+`glob-mistyped` and `writes-protected` are errors, `scope-changed` refuses
+the archival unless a plugin waives it, and `schedule` reports a cycle
+through a deferred brief at the rule's severity, an error by default.
+Every JSON document writes `toolVersion` where it wrote `version`, at
+`schemaVersion` 3. `matrix` gains `collision-case`, for two briefs of one
+wave that name one file in two cases, and `archive` gains
+`other-scope-changed`, for a round that changed another brief's scope;
+both are warnings. The `sarif`, `github` and `gitlab` formats are written
+by spec-core's `report`, and spec-core proves more pairs of patterns apart.
+Each breaking entry says how to keep the old behaviour. No exit code
+changes meaning, and no JSON field but `version`, which is renamed.
 
 ### Breaking
 
