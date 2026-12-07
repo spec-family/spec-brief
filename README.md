@@ -157,7 +157,7 @@ Each gives `npx` the package's [full name](#names) and `--no-install`: a job tha
 
 ## Design
 
-CI fails a pull request that leaves a mutant of a line it changes undetected and unexplained, and runs every mutant weekly and before each release against the record of those known; the last full sweep scored 99.34% over 8,697 mutants on 2583ae3 (run 43459454586), and the score holds nothing ([ADR-0009](https://github.com/spec-family/spec-brief/blob/main/docs/adr/0009-mutation-testing.md)).
+CI fails a pull request that leaves a mutant of a line it changes undetected and unexplained, and runs every mutant weekly and before each release against the record of those known; the last full sweep scored 99.36% over 8,622 mutants on 1a72572 (run 47779336854), and the score holds nothing ([ADR-0009](https://github.com/spec-family/spec-brief/blob/main/docs/adr/0009-mutation-testing.md)).
 
 The decisions and what they cost are in [`docs/adr/`](https://github.com/spec-family/spec-brief/blob/main/docs/adr/README.md). Working on spec-brief itself: [CONTRIBUTING.md](https://github.com/spec-family/spec-brief/blob/main/CONTRIBUTING.md); reporting a vulnerability: [SECURITY.md](https://github.com/spec-family/spec-brief/blob/main/SECURITY.md).
 

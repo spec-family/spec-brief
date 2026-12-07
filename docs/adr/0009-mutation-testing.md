@@ -1591,3 +1591,17 @@ with the same Stryker.
   either today.
 
 The first baseline is the full run of this change's branch.
+
+## Amended 2026-12-07: the full run 0.16.0 ships on
+
+For 0.16.0, whose `lint`, `matrix` and `archive` make `empty-scope`,
+`glob-mistyped`, `writes-protected` and `scope-changed` errors and gain
+`collision-case` and `other-scope-changed`, and whose JSON writes
+`toolVersion`, the full run of 1a72572 (run 47779336854) read 99.36% over
+8,622: 8,539 killed, 28 Timeouts of the hit counter, 52 survived and 3
+without coverage, with no Timeout of the clock and none in error; 6 more
+are ignored by a comment beside their line. Against `mutation-baseline.json`,
+recorded from the full run of 3a436a0 (run 47654076414, spec-brief#112) and
+left at 55 entries by spec-brief#114, no mutant is new and none is gone, so
+the run passes. 0.15.0's full sweep read 99.34% over 8,697; there is no core
+sweep to give a second figure for.
