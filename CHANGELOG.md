@@ -107,6 +107,14 @@ what a run reports.
   in comments only.
   Development tooling only: nothing spec-brief writes or reports changed.
   Upgrading: nothing to do.
+- **The vendored modules follow spec-core 91b3ac4, whose loops end
+  under every mutant.** In `markdown/`, `pattern/` and `text/lines.ts`,
+  an index a function hands back is taken with `| 0` where a loop reads
+  it, and the loops a mutant could keep going are bounded or check before
+  each turn that they moved on. spec-core's differentials over its corpus
+  found every scan and every match the same, and its benchmark read the
+  scan within noise. Development only: nothing spec-brief checks or reports
+  changed. Upgrading: nothing to do.
 
 ### Development
 
