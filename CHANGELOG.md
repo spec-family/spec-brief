@@ -11,6 +11,23 @@ release that can turn a run red. This is the family's policy, recorded in
 releases up to 0.2.7 came before it, and several of their patches changed
 what a run reports.
 
+## Unreleased
+
+### Development
+
+- **The mutation gate's scripts follow spec-core 488c1b4: a stop on time
+  alone is rerun before it counts.** After its first pass, each shard of a
+  mutation run reruns alone, with every time limit four times wider, the
+  mutants Stryker's clock stopped and those an equivalence comment names
+  that a test's own time limit killed, and takes each rerun's result; a
+  mutant whose rerun does not finish keeps its first.
+  `vitest.mutation.config.ts` multiplies its bounds by
+  `MUTATION_LIMIT_FACTOR`, which the rerun sets, and the report counts
+  kills by their evidence and the stops the rerun overturned (spec-core's
+  ADR-0010, 2026-12-12; ADR-0009, amended 2026-12-12). Development
+  tooling only: nothing spec-brief decides or reports changed. Upgrading:
+  nothing to do.
+
 ## 0.16.0
 
 What 0.15.0 warned of now fails a run without `--strict`: `empty-scope`,
