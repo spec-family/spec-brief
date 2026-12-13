@@ -258,3 +258,20 @@ Left as they are, measured the same day:
 - **A pipe under the briefs directory's name** has `init` and `new` end on
   `EEXIST` and a stack, and one under the archive's has `archive` end on
   `ENOTDIR` and a stack, each exit 2 with no wait.
+
+## Amended 2026-12-13: a brief id can be a slug
+
+A repository on dev-method names its records by slugs, `rotate-tokens`,
+not by numbers, and a slug is a convention that differs between
+repositories as any other here does. So `id.style` is a key: `"number"`,
+the default and what `new` did before, or `"slug"`, under which `new` takes
+`--id` or makes a slug of the title, says the slug it made, and allocates
+no number. Every brief already there reads as it did.
+
+A slug holds hyphens, and the separator an id is read up to may not: with
+`source: "filename"`, a slug style whose separator holds a character a slug
+can hold is refused. Two ids one of which is the other cut before a
+hyphen, `rotate` and `rotate-tokens`, make every branch of the longer name
+both briefs, so `id-prefix` reports such a pair on both briefs, under
+either style, and `new` refuses to make one
+([the record](../records/2026-12-13-a-brief-id-can-be-a-slug.md)).

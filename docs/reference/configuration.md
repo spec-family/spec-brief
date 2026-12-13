@@ -11,7 +11,7 @@
 | `files` | `"[0-9]*.md"` | Glob a file name must match to be a brief. |
 | `exclude` | `[]` | File-name globs that are never briefs, such as an index. |
 | `template` | `null` | A template file for `new`, with `{id}`, `{title}`, `{date}`, `{type}`, `{wave}`, `{status}`, and `{affectedFiles}` and `{protectedFiles}`, each a list, `[]` when `new` is given none. |
-| `id` | `{ "source": "filename", "separator": "_", "digits": 3 }` | Where an id comes from, and how a new one is written. |
+| `id` | `{ "source": "filename", "separator": "_", "digits": 3, "style": "number" }` | Where an id comes from, and how a new one is written. `source` is `filename`, the name up to its first `separator`, or `frontmatter`, the `id` key. `style` is what `new` makes an id of: `number`, the next free one, `digits` wide, or `slug`, words of a-z and 0-9 joined by hyphens, such as `rotate-tokens`: [slug ids](#slug-ids). |
 | `status` | `{ "field": "status", "draft": "draft", "active": "active", "deferred": "deferred", "archived": "archived" }` | The words a repository uses. `field` may be a key of any script, `狀態` as well as `status`, followed by an ASCII colon in the brief; `field: null` reads status from location alone; `draft` and `deferred` may be `null` where a repository has no such word. |
 | `sections` | Intent, Negative Scope, Not Empowered (optional), Invariants (checklist) | Sections every live brief carries: a name, or `{ name, aliases, mustContain, checklist, optional, hint }`. `hint` is below. |
 | `sectionOrder` | `false` | Sections must appear in the listed order. |
@@ -36,6 +36,25 @@ A section's `hint` says what the section must answer, so a tool helping to write
 - a new brief carries it as a comment under the heading;
 - a finding that the section is missing or unwritten gives it as the next step;
 - the JSON of `list` and `lint` reports it.
+
+## Slug ids
+
+`"id": { "style": "slug" }` names a new brief by a slug, as dev-method names its records, rather than by a number: `briefs/rotate-tokens.md`, the brief `rotate-tokens`. A slug is two words or more of a-z and 0-9 joined by hyphens, a letter first, at most 100 characters, as spec-core reads one for every tool of the family. [`new`](commands.md#spec-brief-new-title) makes one of the title, or takes `--id`, and refuses an id that is no slug.
+
+```json
+{
+  "$schema": "./node_modules/@spec-family/spec-brief/schema.json",
+  "files": "*.md",
+  "exclude": ["README.md"],
+  "id": { "style": "slug" }
+}
+```
+
+- **`files` must match a slug's name.** The default, `[0-9]*.md`, matches only a name that opens with a digit; `new` writes no brief the configuration would not read, and says which key leaves it out.
+- **The separator is one no slug holds.** An id is read from a file name up to its first `separator`, so under `-` the file `rotate-tokens.md` would be the brief `rotate`. With `source: "filename"`, a slug style whose `separator` holds a letter a-z, a digit or a hyphen is refused, exit 2, and the message names the character. The default, `_`, is one no slug holds.
+- **Numbered briefs stay valid.** A repository that moves to slugs keeps its `012` briefs, live and archived; only what `new` makes changes. Under either style, [`id-prefix`](rules.md) reports two ids one of which is the other cut before a hyphen, `rotate` and `rotate-tokens`: a branch named for the longer names both, and spec-harness refuses it.
+
+The decision and the options weighed are in [the record](https://github.com/spec-family/spec-brief/blob/main/docs/records/2026-12-13-a-brief-id-can-be-a-slug.md).
 
 ## An example
 

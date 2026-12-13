@@ -13,6 +13,79 @@ what a run reports.
 
 ## Unreleased
 
+A brief can be named by a slug, `rotate-tokens`, where a repository sets
+`"id": { "style": "slug" }`, as dev-method 1.10.0 names its records. Nothing
+changes under the default. Six things a run or a script can see change,
+each under Changed with how to upgrade; spec-core's `records` module,
+copied at e476c8b, reads every name and date
+([the record](https://github.com/spec-family/spec-brief/blob/main/docs/records/2026-12-13-a-brief-id-can-be-a-slug.md)).
+
+### Added
+
+- **`id.style`: `"number"`, the default, or `"slug"`.** Under `"slug"`,
+  `new` takes `--id`, or makes a slug of the title, cut at a word to 100
+  characters, and allocates no number. It refuses an id spec-core's grammar
+  does not call a slug (a single word, upper case, a digit or a date first)
+  with the reason, and asks for `--id`. The file is named by the slug
+  whole, `briefs/rotate-tokens.md`, and with `source: "frontmatter"` the
+  slug is its `id` too. Every brief already there, numbered or not, live or
+  archived, reads as it did. The reference's
+  [slug ids](docs/reference/configuration.md#slug-ids) has a configuration
+  that reads them: `files` must match a slug's name.
+  Upgrading: nothing to do. To name new briefs by slugs, set
+  `"id": { "style": "slug" }` and `"files": "*.md"`.
+- **`new --format json` gives `id` and `idFrom`** beside `file`: the id
+  written, and where it came from, `option` (`--id`), `next` (the next free
+  number) or `title` (a slug made of the title). `schemaVersion` stays 3: a
+  field is added, none changes.
+  Upgrading: nothing to do.
+
+### Changed
+
+- **`id-prefix`, an error, on any style: two ids one of which is the other
+  cut before a hyphen.** `rotate` beside `rotate-tokens`, live or archived,
+  and `012` beside `12-x`, numbers compared by value: a branch named for
+  the longer, `brief/rotate-tokens`, names both briefs, and spec-harness
+  0.28.0 refuses it. It is reported on both briefs, each naming the other,
+  since a slug holds no number to say which is the newer, and `new` refuses
+  such an id. An existing pair now fails `lint`: the numbers `new`
+  allocates hold no hyphen, so only ids written by hand can be one.
+  30 lint rules and 7 collision rules.
+  Upgrading: give one of the pair another id, or set
+  `"rules": { "id-prefix": "off" }` in `.spec-brief.json`.
+- **A configuration with `"style": "slug"` and a separator a slug can hold
+  is refused**, exit 2, with `source: "filename"`: an id is read up to the
+  first separator, so under `-` the file `rotate-tokens.md` would be the
+  brief `rotate`. Any letter a-z, digit or hyphen in `id.separator` is
+  refused, and the message names it. No configuration loaded with the key
+  before.
+  Upgrading: keep the default separator, `_`, or choose one with none of
+  those characters.
+- **A date is read as spec-core reads one: a day of the calendar written
+  `YYYY-MM-DD`, its year from 1000 on.** `new --date`, `archive --date`
+  and the engine's `create` and `planArchive` took `0999-12-31` and
+  `0000-01-01`, which a round trip through `Date` kept; each is refused now,
+  exit 2, with `"0999-12-31" is not a date written YYYY-MM-DD from the year
+  1000 on`. Every other date answers as it did, and `SOURCE_DATE_EPOCH`
+  gives none before 1970.
+  Upgrading: write a year from 1000 on.
+- **`new` says the slug it made of a title**, on a line after
+  `wrote <file>`, for the writer to keep or replace: dev-method makes no
+  slug without a word. Only under `"style": "slug"` and without `--id`;
+  every other `new` prints what it did.
+  Upgrading: a script that reads `new`'s text for the file reads its first
+  line, or `--format json`'s `file` and `id`.
+- **`new` writes no brief the configuration would not read.** A name
+  `files` does not match, or one an `exclude` pattern matches, was written
+  and then read by no command; it is refused now, exit 2, naming the key
+  and the pattern, and nothing is written. The default `files`,
+  `[0-9]*.md`, matches every name `new` writes under the number style, and
+  no slug's.
+  Upgrading: set `files` and `exclude` to match the names `new` writes.
+- **`duplicate-id` under the slug style asks for another slug**, where it
+  asked for the next free number, which the style does not allocate.
+  Upgrading: nothing to do.
+
 ### Development
 
 - **The mutation gate's scripts follow spec-core 488c1b4: a stop on time
