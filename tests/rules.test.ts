@@ -369,6 +369,61 @@ describe('ids', () => {
   });
 });
 
+describe('ids one another cut before a hyphen', () => {
+  const slugs = (): ReturnType<typeof config> => config({ files: '*.md', id: { style: 'slug' } });
+  const hint = (whole: string): string =>
+    `a branch named for "${whole}" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen`;
+
+  it('reports a pair on both briefs, each naming the other: neither slug is the newer', async () => {
+    const found = await findings({ 'briefs/rotate.md': goodBrief(), 'briefs/rotate-tokens.md': goodBrief() }, slugs());
+    expect(found.map((f) => [f.rule, f.severity, f.file, f.line, f.message, f.hint, f.subject])).toEqual([
+      ['id-prefix', 'error', 'briefs/rotate-tokens.md', 1, 'the id "rotate-tokens" cut before a hyphen is "rotate", briefs/rotate.md\'s id', hint('rotate-tokens'), 'briefs/rotate.md'],
+      ['id-prefix', 'error', 'briefs/rotate.md', 1, 'the id "rotate" is "rotate-tokens", briefs/rotate-tokens.md\'s id, cut before a hyphen', hint('rotate-tokens'), 'briefs/rotate-tokens.md'],
+    ]);
+  });
+
+  it('reports a pair with an archived brief, on both, and a brief once for each other it pairs with', async () => {
+    const found = await findings(
+      {
+        'briefs/pin-by.md': goodBrief(),
+        'briefs/archive/pin-by-digest.md': goodBrief({ status: 'archived' }),
+        'briefs/archive/pin.md': goodBrief({ status: 'archived' }),
+      },
+      slugs(),
+    );
+    expect(found.map((f) => [f.rule, f.file, f.subject])).toEqual([
+      ['id-prefix', 'briefs/archive/pin-by-digest.md', 'briefs/archive/pin.md'],
+      ['id-prefix', 'briefs/archive/pin-by-digest.md', 'briefs/pin-by.md'],
+      ['id-prefix', 'briefs/archive/pin.md', 'briefs/pin-by.md'],
+      ['id-prefix', 'briefs/archive/pin.md', 'briefs/archive/pin-by-digest.md'],
+      ['id-prefix', 'briefs/pin-by.md', 'briefs/archive/pin.md'],
+      ['id-prefix', 'briefs/pin-by.md', 'briefs/archive/pin-by-digest.md'],
+    ]);
+  });
+
+  it('reports a numbered pair under the number style, comparing numbers by value', async () => {
+    const declared = config({ files: '*.md', id: { source: 'frontmatter' } });
+    const found = await findings({ 'briefs/a.md': goodBrief({ id: '"012"' }), 'briefs/b.md': goodBrief({ id: '12-x' }) }, declared);
+    expect(found.map((f) => [f.rule, f.file, f.message])).toEqual([
+      ['id-prefix', 'briefs/a.md', 'the id "012" is "12-x", briefs/b.md\'s id, cut before a hyphen'],
+      ['id-prefix', 'briefs/b.md', 'the id "12-x" cut before a hyphen is "012", briefs/a.md\'s id'],
+    ]);
+  });
+
+  it('says nothing of ids that are not one another cut before a hyphen, nor of numbered file names', async () => {
+    expect(await findings({ 'briefs/rotate.md': goodBrief(), 'briefs/rotatetokens.md': goodBrief(), 'briefs/tokens-rotate.md': goodBrief() }, slugs())).toEqual([]);
+    expect(await findings({ 'briefs/001_rotate.md': goodBrief(), 'briefs/002_rotate-tokens.md': goodBrief(), 'briefs/archive/003_a.md': goodBrief({ status: 'archived' }) })).toEqual([]);
+  });
+
+  it('gives a duplicate under the slug style a hint with no number in it, and one under the number style the next free number', async () => {
+    const found = await findings({ 'briefs/rotate-tokens.md': goodBrief(), 'briefs/archive/rotate-tokens.md': goodBrief({ status: 'archived' }) }, slugs());
+    expect(found.map((f) => [f.rule, f.file, f.hint])).toEqual([['duplicate-id', 'briefs/rotate-tokens.md', 'give this brief a slug no other brief has']]);
+    // The same names under the number style keep the hint of a number.
+    const numbered = await findings({ 'briefs/rotate-tokens.md': goodBrief(), 'briefs/archive/rotate-tokens.md': goodBrief({ status: 'archived' }) }, config({ files: '*.md' }));
+    expect(numbered.map((f) => f.hint)).toEqual(['ids are allocated once and never reused; give this brief the next free one']);
+  });
+});
+
 describe('sections', () => {
   it('reports a missing section with its aliases', async () => {
     const text = goodBrief().replace('## Negative Scope\n\n- Nothing else changes.\n\n', '');

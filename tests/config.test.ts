@@ -202,6 +202,31 @@ describe('resolving a configuration', () => {
     ]);
   });
 
+  it('reads id.style, "number" unless it says "slug", and nothing else', () => {
+    expect(resolveConfig({}).id.style).toBe('number');
+    expect(resolveConfig({ id: { style: 'slug' } }).id).toEqual({ source: 'filename', separator: '_', digits: 3, style: 'slug' });
+    expect(resolveConfig({ id: { style: 'number', separator: '-' } }).id).toEqual({ source: 'filename', separator: '-', digits: 3, style: 'number' });
+    expect(problems({ id: { style: 'serial' } })).toEqual([expect.stringContaining('"serial"')]);
+  });
+
+  it('refuses a slug style whose separator a slug can hold, and says why and what to write', () => {
+    // Under "-", rotate-tokens.md would be the brief "rotate": an id is read
+    // from a file name up to its first separator.
+    const refusal = (separator: string, held: string): string =>
+      `"id.separator" is "${separator}", and "${held}" can stand in a slug: under "id.style": "slug" an id is read from a file name up to its first separator, so a slug could be cut short, as "-" cuts rotate-tokens.md to "rotate"; use "_", the default, or a separator with no letter a-z, digit or hyphen in it`;
+    for (const [separator, held] of [['-', '-'], ['a', 'a'], ['z', 'z'], ['0', '0'], ['9', '9'], ['x_', 'x'], ['_x', 'x'], ['.-', '-'], ['--', '-']] as const) {
+      expect(problems({ id: { style: 'slug', separator } }), separator).toEqual([refusal(separator, held)]);
+    }
+    // A separator no slug holds a character of is one a slug style may have.
+    for (const separator of ['_', '.', '~', '+', '__', '._', 'A', 'Z', '#']) {
+      expect(problems({ id: { style: 'slug', separator } }), separator).toEqual([]);
+    }
+    // The number style keeps every separator it had, and ids read from the
+    // front matter are cut at none.
+    expect(problems({ id: { separator: '-' } })).toEqual([]);
+    expect(problems({ id: { style: 'slug', source: 'frontmatter', separator: '-' } })).toEqual([]);
+  });
+
   it('refuses a misspelt key rather than ignoring it', () => {
     expect(problems({ archving: {} })).toEqual(['"archving" is not a known key; did you mean "archiving"?']);
     expect(problems({ rules: { title: 'loud' } })).toEqual(['"rules.title" must be one of "off", "note", "info", "warning", "warn", "error", not "loud"']);
