@@ -89,7 +89,7 @@ function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   else list.push(value);
 }
 
-/** A node of the trie the ids are read through: the next node by character, and what holds the id that ends here. */
+/** A node of the trie the ids are read through: the next node by the word up to the next hyphen, and what holds the id that ends here. */
 interface IdNode<T> {
   readonly next: Map<string, IdNode<T>>;
   readonly ends: T[];
@@ -104,24 +104,23 @@ interface IdNode<T> {
  * `idKey` and spec-harness compare them: `12-x` cut is `012`.
  *
  * Each character of each id is read a bounded number of times: the ids are
- * walked through a trie, where taking each cut out of each id would read an
- * id once for every hyphen in it.
+ * walked through a trie of the words between their hyphens, where taking
+ * each cut out of each id would read an id once for every hyphen in it.
  */
 export function idPrefixes<T extends { readonly id: string | null }>(holders: readonly T[]): Map<T, IdPrefix<T>[]> {
-  const root: IdNode<T> = { next: new Map(), ends: [] };
+  const node = (): IdNode<T> => ({ next: new Map(), ends: [] });
+  const root = node();
   const byKey = new Map<string, T[]>();
   for (const holder of holders) {
-    const id = holder.id;
-    if (id === null) continue;
-    let node = root;
-    for (let i = 0; i < id.length; i += 1) {
-      const character = id.charAt(i);
-      const next = node.next.get(character) ?? { next: new Map(), ends: [] };
-      node.next.set(character, next);
-      node = next;
+    if (holder.id === null) continue;
+    let at = root;
+    for (const word of holder.id.split('-')) {
+      const next = at.next.get(word) ?? node();
+      at.next.set(word, next);
+      at = next;
     }
-    node.ends.push(holder);
-    append(byKey, idKey(id), holder);
+    at.ends.push(holder);
+    append(byKey, idKey(holder.id), holder);
   }
   const found = new Map<T, IdPrefix<T>[]>();
   const pair = (cut: T, whole: T): void => {
@@ -129,19 +128,19 @@ export function idPrefixes<T extends { readonly id: string | null }>(holders: re
     append(found, whole, { other: cut, otherIsCut: true });
   };
   for (const whole of holders) {
-    const id = whole.id;
-    if (id === null) continue;
-    // The node after the first character: a cut holds one at least.
-    let node = root.next.get(id.charAt(0));
-    for (let i = 1; node !== undefined && i < id.length; i += 1) {
-      if (id.charAt(i) === '-') for (const cut of node.ends) pair(cut, whole);
-      node = node.next.get(id.charAt(i));
+    if (whole.id === null) continue;
+    const words = whole.id.split('-');
+    let at = root;
+    // Each cut ends before a hyphen: the words up to each but the last. The
+    // whole id was put in the trie, so its path is there.
+    for (const word of words.slice(0, -1)) {
+      at = at.next.get(word)!;
+      for (const cut of at.ends) pair(cut, whole);
     }
-    // A number before the first hyphen is compared by value too, and the
-    // id written as it stands there was paired above.
-    const number = /^(\d+)-/.exec(id)?.[1];
-    if (number === undefined) continue;
-    for (const cut of byKey.get(idKey(number)) ?? []) if (cut.id !== number) pair(cut, whole);
+    // The first word is compared by value too, as `idKey` compares a
+    // number; spelt alike, the two were paired above.
+    const first = words[0]!;
+    if (words.length > 1) for (const cut of byKey.get(idKey(first)) ?? []) if (cut.id !== first) pair(cut, whole);
   }
   return found;
 }

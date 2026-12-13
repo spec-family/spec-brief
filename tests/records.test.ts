@@ -21,7 +21,17 @@ import { fileNameFor } from '../src/scaffold.js';
 import { isSlug, parseRecordName, readStem } from '../src/vendor/spec-core/records/index.js';
 import { RECORD_VECTOR } from '../src/vendor/spec-core/records/vector.js';
 
-type Disagreement = { readonly table: string; readonly key: string; readonly aspect: string };
+type Disagreement = { readonly separator: string; readonly table: string; readonly key: string; readonly aspect: string };
+
+/**
+ * The separators under which each exception the vector lists for spec-brief
+ * is met, as its reason names them, by table, key and aspect. The vector
+ * keys an exception by four parts and no separator; spec-brief reads each
+ * row under several, and an exception excuses its row under these alone.
+ */
+const MET_UNDER: Readonly<Record<string, readonly string[]>> = {
+  'stem docs/records/use-postgres.draft.md file-name-id': ['.'],
+};
 
 /**
  * Each disagreement once, in one order, so that neither the order the glue
@@ -72,10 +82,16 @@ describe("spec-core's conformance vector", () => {
         // Grammar against grammar: the id a slug, and the stem itself, exactly where the stem is one.
         const brief = id !== null && isSlug(id) ? id : null;
         const core = isSlug(stem) ? stem : null;
-        if (brief !== core) disagree.push({ table: 'stem', key: path, aspect: 'file-name-id' });
+        if (brief !== core) disagree.push({ separator, table: 'stem', key: path, aspect: 'file-name-id' });
       }
     }
-    const listed = RECORD_VECTOR.exception.filter((e) => e.tool === 'spec-brief').map(({ table, key, aspect }) => ({ table, key, aspect }));
+    const exceptions = RECORD_VECTOR.exception.filter((e) => e.tool === 'spec-brief').map(({ table, key, aspect }) => `${table} ${key} ${aspect}`);
+    // Each exception listed is given its separators here, and none is given them that is not listed.
+    expect(exceptions.sort()).toEqual(Object.keys(MET_UNDER).sort());
+    const listed = exceptions.flatMap((exception) => {
+      const [table, key, aspect] = exception.split(' ') as [string, string, string];
+      return MET_UNDER[exception]!.map((separator) => ({ separator, table, key, aspect }));
+    });
     expect(sorted(disagree)).toEqual(sorted(listed));
     // The table is read, not passed over: it holds a slug, a dated name and the row excused.
     expect(RECORD_VECTOR.stem.map((row) => row.path)).toEqual(expect.arrayContaining(['docs/records/x-y.md', 'docs/records/2026-11-11-vendor-the-checks.md', 'docs/records/use-postgres.draft.md']));

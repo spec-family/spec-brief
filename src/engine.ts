@@ -39,7 +39,7 @@ import { documentsNamed } from './references.js';
 import { idPrefixProblem } from './rules.js';
 import { fileNameFor, nextId, renderNewBrief } from './scaffold.js';
 import { planWaves, type Schedule, schedule, scheduleFindings, type ScheduleOptions } from './schedule.js';
-import { slugify, templateHoles } from './text.js';
+import { shown, slugify, templateHoles } from './text.js';
 import type { Finding, Phase } from './types.js';
 import { isRealDate, isSlug, SLUG_MAX_LENGTH, whyNotARecordName } from './vendor/spec-core/records/index.js';
 
@@ -200,12 +200,25 @@ function frozenCopy<T>(value: T): T {
  * YYYY-MM-DD. It is read as spec-core reads the date of a record's name, so
  * a date spec-brief writes is one every tool of the family reads; that
  * reading wants a year from 1000 on, where spec-brief took `0999-12-31` as
- * well, and the refusal says so of a date written so.
+ * well. Of a date written so, the refusal names each part that is wrong.
  */
 export function dateRefusal(text: string): string | null {
   if (isRealDate(text)) return null;
-  const early = /^0\d{3}-\d\d-\d\d$/.test(text) ? ' from the year 1000 on' : '';
-  return `"${text}" is not a date written YYYY-MM-DD${early}`;
+  const refusal = `"${shown(text)}" is not a date written YYYY-MM-DD`;
+  const parts = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text);
+  if (parts === null) return refusal;
+  const [year, month, day] = [parts[1]!, parts[2]!, parts[3]!];
+  // Each part is asked of spec-core's calendar too. An early year is asked
+  // 2000 years on, which keeps its leap years, so its days are still read.
+  const early = year.startsWith('0');
+  const asked = early ? String(Number(year) + 2000) : year;
+  const isMonth = isRealDate(`2000-${month}-01`);
+  const wrong = [
+    ...(early ? ['the year is before 1000'] : []),
+    ...(isMonth ? [] : [`there is no month ${month}`]),
+    ...(isRealDate(`${asked}-${isMonth ? month : '01'}-${day}`) ? [] : [isMonth ? `${year}-${month} has no day ${day}` : `no month has a day ${day}`]),
+  ];
+  return `${refusal}: ${wrong.join('; ')}`;
 }
 
 /**
@@ -230,7 +243,7 @@ function briefNames(config: Config): (name: string) => string | null {
  */
 function notASlug(id: string, title: string | null): string {
   const why = whyNotARecordName(id) ?? 'a date opening it, which makes it a dated record name';
-  const what = title === null ? `"${id}" is no slug` : `the title "${title}" makes "${id}", which is no slug`;
+  const what = title === null ? `"${shown(id)}" is no slug` : `the title "${shown(title)}" makes "${shown(id)}", which is no slug`;
   return `${what} (${why}): under "id.style": "slug" an id is two words or more of a-z and 0-9 joined by hyphens, a letter first, such as rotate-tokens; pass one with --id`;
 }
 
@@ -637,14 +650,15 @@ export class BriefEngine {
     // refused where the id is read from the name; read from the front
     // matter, the separator does not touch it.
     if (!slugs && (/[\s/\\]/.test(id) || id.includes(this.config.id.separator))) {
-      throw new EngineError('invalid', `"${id}" cannot be an id: no whitespace, slashes or "${this.config.id.separator}"`);
+      throw new EngineError('invalid', `"${shown(id)}" cannot be an id: no whitespace, slashes or "${this.config.id.separator}"`);
     }
-    if (findBriefs(this.corpus, id).some((b) => b.id !== null)) throw new EngineError('exists', `the id "${id}" is taken`);
-    const mine = { id, file: '' };
-    const clash = idPrefixes<{ readonly id: string | null; readonly file: string }>([...this.corpus.briefs, mine]).get(mine)?.[0];
+    if (findBriefs(this.corpus, id).some((b) => b.id !== null)) throw new EngineError('exists', `the id "${shown(id)}" is taken`);
+    // The id asked about has no file yet; what it pairs with are briefs.
+    const mine = { id, file: null };
+    const clash = idPrefixes<{ readonly id: string | null; readonly file: string | null }>([...this.corpus.briefs, mine]).get(mine)?.[0];
     if (clash !== undefined) {
-      // A brief is paired by its id, so the other has one.
-      const { message, whole } = idPrefixProblem(id, { id: clash.other.id!, file: clash.other.file }, clash.otherIsCut);
+      // The other is a brief, paired by its id, so it has an id and a file.
+      const { message, whole } = idPrefixProblem(id, { id: clash.other.id!, file: clash.other.file! }, clash.otherIsCut);
       throw new EngineError('exists', `${message}: a branch named for "${whole}" would name both; pass another id with --id`);
     }
     if (options.type !== undefined && typeSections(this.config, options.type) === undefined) {

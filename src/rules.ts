@@ -19,7 +19,7 @@ import { hasContent, type Section } from './markdown.js';
 import { closest } from './schema.js';
 import { contradictions, patternsOf, scopeOf, type ScopePattern } from './scope.js';
 import { claimLabel, lookUp, type Reference, type ReferenceField, rowStatus, statusWord } from './references.js';
-import { inWords, labelMatches } from './text.js';
+import { inWords, labelMatches, shown } from './text.js';
 import { namesAnEvent } from './trigger.js';
 import type { Severity, SeveritySetting } from './types.js';
 
@@ -76,12 +76,14 @@ export function analyse(corpus: Corpus): SharedAnalysis {
 /**
  * What `id-prefix` says of an id beside another's, and `new` of an id it
  * refuses for it: which is the cut, and the whole id, which a branch is
- * named for and which names both.
+ * named for and which names both. Each id is shown as `shown` cuts it: one
+ * declared in front matter has no bound.
  */
 export function idPrefixProblem(id: string, other: { readonly id: string; readonly file: string }, otherIsCut: boolean): { readonly message: string; readonly whole: string } {
+  const [mine, theirs] = [shown(id), shown(other.id)];
   return otherIsCut
-    ? { message: `the id "${id}" cut before a hyphen is "${other.id}", ${other.file}'s id`, whole: id }
-    : { message: `the id "${id}" is "${other.id}", ${other.file}'s id, cut before a hyphen`, whole: other.id };
+    ? { message: `the id "${mine}" cut before a hyphen is "${theirs}", ${other.file}'s id`, whole: mine }
+    : { message: `the id "${mine}" is "${theirs}", ${other.file}'s id, cut before a hyphen`, whole: theirs };
 }
 
 const at = (line0: number): number => line0 + 1;

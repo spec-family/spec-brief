@@ -639,7 +639,7 @@ describe('configuration', () => {
       files: '[0-9]*.md',
       exclude: [],
       template: null,
-      id: { source: 'filename', separator: '_', digits: 3, style: 'number' },
+      id: { source: 'filename', separator: '_', digits: 3 },
       status: { field: 'status', draft: 'draft', active: 'active', deferred: 'deferred', archived: 'archived' },
       sections: [
         { name: 'Intent', aliases: ["Commander's Intent", 'Mission', 'Objective'], hint: 'The state of the tree when this round is done, and why it matters. One paragraph.' },

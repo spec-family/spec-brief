@@ -92,25 +92,42 @@ describe('dates', () => {
     expect(dateRefusal('2024-02-29')).toBeNull();
     expect(dateRefusal('1000-01-01')).toBeNull();
     expect(dateRefusal('9999-12-31')).toBeNull();
-    expect(dateRefusal('2026-02-30')).toBe('"2026-02-30" is not a date written YYYY-MM-DD');
-    expect(dateRefusal('2026-02-29')).toBe('"2026-02-29" is not a date written YYYY-MM-DD');
+    expect(dateRefusal('2026-02-30')).toBe('"2026-02-30" is not a date written YYYY-MM-DD: 2026-02 has no day 30');
+    expect(dateRefusal('2026-02-29')).toBe('"2026-02-29" is not a date written YYYY-MM-DD: 2026-02 has no day 29');
     expect(dateRefusal('2026-9-24')).toBe('"2026-9-24" is not a date written YYYY-MM-DD');
     expect(dateRefusal('yesterday')).toBe('"yesterday" is not a date written YYYY-MM-DD');
     // A year past 9999 with its month is ten characters too, and is not a date written YYYY-MM-DD.
     expect(dateRefusal('+010000-01')).toBe('"+010000-01" is not a date written YYYY-MM-DD');
   });
 
-  it("reads a date as spec-core does, which wants a year from 1000 on, and says so where that is all that is wrong", () => {
+  it('reads a date as spec-core does, which wants a year from 1000 on, and names each part that is wrong', () => {
     // The round trip through Date took these: each is written YYYY-MM-DD,
     // and spec-core's reading of a record's date, which every tool of the
     // family shares, has no year that opens with 0.
-    for (const date of ['0999-12-31', '0001-01-01', '0000-01-01']) {
-      expect(dateRefusal(date), date).toBe(`"${date}" is not a date written YYYY-MM-DD from the year 1000 on`);
+    for (const date of ['0999-12-31', '0001-01-01', '0000-01-01', '0400-02-29']) {
+      expect(dateRefusal(date), date).toBe(`"${date}" is not a date written YYYY-MM-DD: the year is before 1000`);
     }
-    // Only a date written so is told of the year: text around it is no date.
+    for (const [date, wrong] of [
+      // An early year's days are those of its own calendar: 0999 has no leap day, and 0400 had one.
+      ['0999-02-29', 'the year is before 1000; 0999-02 has no day 29'],
+      ['0999-13-45', 'the year is before 1000; there is no month 13; no month has a day 45'],
+      ['2026-13-01', 'there is no month 13'],
+      ['2020-13-01', 'there is no month 13'],
+      ['9999-13-01', 'there is no month 13'],
+      ['1000-00-31', 'there is no month 00'],
+      ['2026-00-00', 'there is no month 00; no month has a day 00'],
+      ['2026-04-31', '2026-04 has no day 31'],
+      ['2026-01-00', '2026-01 has no day 00'],
+      ['1900-02-29', '1900-02 has no day 29'],
+    ]) {
+      expect(dateRefusal(date!), date).toBe(`"${date}" is not a date written YYYY-MM-DD: ${wrong}`);
+    }
+    // Only a date written so is told of its parts: text around it is no date.
     for (const date of ['x0999-12-31', '0999-12-31x', '0999-12-3', '10999-12-31']) {
       expect(dateRefusal(date), date).toBe(`"${date}" is not a date written YYYY-MM-DD`);
     }
+    // A text that long is shown cut.
+    expect(dateRefusal('9'.repeat(100))).toBe(`"${'9'.repeat(80)}${String.fromCharCode(0x2026)}" is not a date written YYYY-MM-DD`);
   });
 
   it('says which kind of error it raises', () => {
@@ -475,6 +492,27 @@ describe('an engine over memory', () => {
     );
     await expect(engine.create({ title: 'Rotate tokens', date: '2026-12-13' })).rejects.toThrow(new EngineError('exists', 'the id "rotate-tokens" is taken'));
     expect(await engine.create({ title: 'Rotate keys', date: '2026-12-13' })).toMatchObject({ id: 'rotate-keys' });
+  });
+
+  it('shows an id or a title past 80 characters cut, in each refusal of new', async () => {
+    const cut = (text: string): string => `${text.slice(0, 80)}${String.fromCharCode(0x2026)}`;
+    const word = 'a'.repeat(90);
+    const engine = memoryEngine({ [`briefs/${word}-b.md`]: goodBrief() }, slugs());
+    await engine.load();
+    const huge = word.repeat(10_000);
+    await expect(engine.create({ title: 'T', id: huge, date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${cut(huge)}" is no slug (a single word): ${rule}`));
+    await expect(engine.create({ title: 'A'.repeat(200), date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('invalid', `the title "${cut('A'.repeat(200))}" makes "${cut('a'.repeat(100))}", which is no slug (a single word): ${rule}`),
+    );
+    await expect(engine.create({ title: 'T', id: `${word}-b`, date: '2026-12-13' })).rejects.toThrow(new EngineError('exists', `the id "${cut(word)}" is taken`));
+    await expect(engine.create({ title: 'T', id: `${word}-b-c`, date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('exists', `the id "${cut(word)}" cut before a hyphen is "${cut(word)}", briefs/${word}-b.md's id: a branch named for "${cut(word)}" would name both; pass another id with --id`),
+    );
+    const numbered = memoryEngine({});
+    await numbered.load();
+    await expect(numbered.create({ title: 'T', id: `${word} b`, date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${cut(word)}" cannot be an id: no whitespace, slashes or "_"`));
+    // An id of 80 characters is shown whole.
+    await expect(engine.create({ title: 'T', id: 'b'.repeat(80), date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${'b'.repeat(80)}" is no slug (a single word): ${rule}`));
   });
 
   it('writes no slug brief where the files pattern reads none, as the default does not', async () => {

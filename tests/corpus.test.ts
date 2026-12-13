@@ -56,6 +56,8 @@ describe('ids that are one another cut before a hyphen', () => {
     expect(pairs(held('x-y', 'x', 'x'))).toEqual({ h1: ['h0'], h0: ['h1 (cut)', 'h2 (cut)'], h2: ['h0'] });
     // A hyphen that ends an id cuts it too, as a branch's run is cut before one.
     expect(pairs(held('a-', 'a'))).toEqual({ h1: ['h0'], h0: ['h1 (cut)'] });
+    // Two hyphens together cut before each.
+    expect(pairs(held('a--b', 'a-', 'a'))).toEqual({ h2: ['h0', 'h1'], h0: ['h2 (cut)', 'h1 (cut)'], h1: ['h0', 'h2 (cut)'] });
   });
 
   it('pairs no id cut anywhere but before a hyphen, or with a character changed, and no holder with no id', () => {
@@ -74,6 +76,9 @@ describe('ids that are one another cut before a hyphen', () => {
       ['a-b', null],
       ['a-b', 'a-b'],
       ['12', 'x-12-y'],
+      // A number later in an id is text, and is not compared by value.
+      ['012', 'x-12-y'],
+      ['12', 'x-012-y'],
       ['12', '1-2'],
       ['2', '12-x'],
     ]) {

@@ -314,6 +314,12 @@ describe('what is published', () => {
     expect(config).toEqual(DEFAULT_CONFIG);
   });
 
+  it('init leaves out the default id style, a key 0.16 refuses, so that a file it writes still loads there', () => {
+    // 0.16's "id" takes these three keys and no other.
+    expect(initialConfig('briefs', 'briefs/archive')['id']).toEqual({ source: 'filename', separator: '_', digits: 3 });
+    expect(resolveConfig(initialConfig('briefs', 'briefs/archive')).id.style).toBe('number');
+  });
+
   it('every configuration key has a description', () => {
     const undocumented: string[] = [];
     const visit = (schema: Schema, path: string): void => {

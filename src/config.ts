@@ -606,7 +606,9 @@ export function initialConfig(briefs: string, archive: string): Record<string, u
     files: d.files,
     exclude: d.exclude,
     template: d.template,
-    id: d.id,
+    // The default style is left out: 0.16 refuses a key it does not know,
+    // and a file this writes is shared with whoever runs an older release.
+    id: { source: d.id.source, separator: d.id.separator, digits: d.id.digits },
     status: d.status,
     sections: d.sections.map(sectionJson),
     sectionOrder: d.sectionOrder,
