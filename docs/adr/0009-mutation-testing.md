@@ -1329,7 +1329,7 @@ brief 001, which is not done.
 **A sweep is a check, not a step run by hand.** `CLAUDE.md` listed the
 core sweep among what passes before a change is called done. It is not
 run on a workstation: both sweeps are checks of every pull request, on
-the image their gates were measured on, and `CLAUDE.md` says so.
+the image their gates were measured on, and `AGENTS.md` says so.
 
 Seen on the way, and left:
 
@@ -1627,3 +1627,16 @@ not finish leaves the Timeout, which fails as before.
 - The scripts and the workflow's pin moved together, as every re-vendor
   moves them. The report also counts the kills by evidence, and how many
   of the clock's Timeouts the reruns overturned.
+
+## Amended 2026-12-13: the full run 0.17.0 ships on
+
+For 0.17.0, whose `id.style` names a brief by a slug and whose names and
+dates are read by spec-core's `records` module, the full run of 621d2cd
+(run 49128375199), the first with the confirm pass of 2026-12-12, read
+99.40% over 8,799: 8,718 killed, 28 Timeouts of the hit counter, 50
+survived and 3 without coverage, with no Timeout of the clock for the
+pass to rerun and none in error; 6 more are ignored by a comment beside
+their line. 4 of the kills were on a test's own time limit, unconfirmed.
+Against `mutation-baseline.json`, at 53 entries, no mutant is new and none
+is gone, so the run passes. 0.16.0's full run of 1a72572 read 99.36% over
+8,622.
