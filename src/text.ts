@@ -109,6 +109,16 @@ export function slugify(title: string, maxLength = 80): string {
   return lastBreak === -1 ? cut : cut.slice(0, lastBreak);
 }
 
+/**
+ * A text as a message repeats it: whole up to 80 characters, and past them
+ * the first 80 and an ellipsis. A refusal repeats what it was given, and
+ * given a megabyte it would print one.
+ */
+export function shown(text: string): string {
+  const characters = [...text];
+  return characters.length > 80 ? `${characters.slice(0, 80).join('')}\u2026` : text;
+}
+
 /** `a`, `a and b`, `a, b and c`. */
 export function inWords(items: readonly string[]): string {
   return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]!}`;

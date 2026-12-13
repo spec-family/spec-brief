@@ -28,7 +28,7 @@ import {
 import type { Brief } from './brief.js';
 import { collisionFindings, collisions, type CollisionOptions, type CollisionReport } from './collisions.js';
 import { type Config, ConfigError, DEFAULT_CONFIG, locateConfig, parseConfig, typeSections } from './config.js';
-import { buildCorpus, type Corpus, findBriefs, isReady, pendingDependencies, type SourceFile } from './corpus.js';
+import { buildCorpus, type Corpus, findBriefs, idPrefixes, isReady, pendingDependencies, type SourceFile } from './corpus.js';
 import { canonicalPath, type FileSystem, NodeFileSystem, NotAFileError, type Reads } from './fs.js';
 import { type CommitInfo, type FileChange, type Git, NodeGit, pullRequestUrl } from './git.js';
 import { matchGlob, parseGlob } from './glob.js';
@@ -36,10 +36,12 @@ import { normalisePath } from './links.js';
 import { lint, type Plugin } from './lint.js';
 import { asWaivers, loadPlugins } from './plugins.js';
 import { documentsNamed } from './references.js';
+import { idPrefixProblem } from './rules.js';
 import { fileNameFor, nextId, renderNewBrief } from './scaffold.js';
 import { planWaves, type Schedule, schedule, scheduleFindings, type ScheduleOptions } from './schedule.js';
-import { templateHoles } from './text.js';
+import { shown, slugify, templateHoles } from './text.js';
 import type { Finding, Phase } from './types.js';
+import { isRealDate, isSlug, SLUG_MAX_LENGTH, whyNotARecordName } from './vendor/spec-core/records/index.js';
 
 export class EngineError extends Error {
   readonly code: 'not-found' | 'ambiguous' | 'invalid' | 'refused' | 'exists';
@@ -113,6 +115,17 @@ export interface ArchiveOptions {
   readonly noGit?: boolean | undefined;
 }
 
+/** Where a new brief's id came from: `--id`, the next free number, or a slug of the title. */
+export type IdSource = 'option' | 'next' | 'title';
+
+export interface Created {
+  readonly file: string;
+  readonly content: string;
+  readonly id: string;
+  /** A slug made of the title is the writer's to keep or replace, so the caller says it (dev-method: a slug is never made silently). */
+  readonly idFrom: IdSource;
+}
+
 export interface NewOptions {
   readonly title: string;
   readonly id?: string | undefined;
@@ -182,13 +195,56 @@ function frozenCopy<T>(value: T): T {
   return copy;
 }
 
-export function isDate(text: string): boolean {
-  // The shape keeps out the one other text that survives the round trip
-  // below: a year past 9999 with a month, "+010000-01". Its anchors are for
-  // the reader, since nothing longer than a date comes back as it went in.
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  const parsed = new Date(`${text}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text;
+/**
+ * Why a date is refused, or null for a day of the calendar written
+ * YYYY-MM-DD. It is read as spec-core reads the date of a record's name, so
+ * a date spec-brief writes is one every tool of the family reads; that
+ * reading wants a year from 1000 on, where spec-brief took `0999-12-31` as
+ * well. Of a date written so, the refusal names each part that is wrong.
+ */
+export function dateRefusal(text: string): string | null {
+  if (isRealDate(text)) return null;
+  const refusal = `"${shown(text)}" is not a date written YYYY-MM-DD`;
+  const parts = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text);
+  if (parts === null) return refusal;
+  const [year, month, day] = [parts[1]!, parts[2]!, parts[3]!];
+  // Each part is asked of spec-core's calendar too. An early year is asked
+  // 2000 years on, which keeps its leap years, so its days are still read.
+  const early = year.startsWith('0');
+  const asked = early ? String(Number(year) + 2000) : year;
+  const isMonth = isRealDate(`2000-${month}-01`);
+  const wrong = [
+    ...(early ? ['the year is before 1000'] : []),
+    ...(isMonth ? [] : [`there is no month ${month}`]),
+    ...(isRealDate(`${asked}-${isMonth ? month : '01'}-${day}`) ? [] : [isMonth ? `${year}-${month} has no day ${day}` : `no month has a day ${day}`]),
+  ];
+  return `${refusal}: ${wrong.join('; ')}`;
+}
+
+/**
+ * Whether a file of a name is a brief under a configuration: null where it
+ * is, and where it is not, the key that leaves it out. The patterns are
+ * parsed once, for every name of a listing. One that does not parse matches
+ * nothing; the configuration has refused it already.
+ */
+function briefNames(config: Config): (name: string) => string | null {
+  const accept = parseGlob(config.files);
+  const reject = config.exclude.map((pattern) => ({ pattern, parsed: parseGlob(pattern) }));
+  return (name) => {
+    if (!(accept.ok && matchGlob(accept.glob, name))) return `"files" is "${config.files}", which the name does not match; set it to a pattern that matches it, such as "*.md"`;
+    const left = reject.find(({ parsed }) => parsed.ok && matchGlob(parsed.glob, name));
+    return left === undefined ? null : `"exclude" holds "${left.pattern}", which matches the name; take it out, or name the brief otherwise`;
+  };
+}
+
+/**
+ * Why an id is no slug, with the title it was made of where it was made of
+ * one: spec-core's reason, or the date a dated record's name opens with.
+ */
+function notASlug(id: string, title: string | null): string {
+  const why = whyNotARecordName(id) ?? 'a date opening it, which makes it a dated record name';
+  const what = title === null ? `"${shown(id)}" is no slug` : `the title "${shown(title)}" makes "${shown(id)}", which is no slug`;
+  return `${what} (${why}): under "id.style": "slug" an id is two words or more of a-z and 0-9 joined by hyphens, a letter first, such as rotate-tokens; pass one with --id`;
 }
 
 export class BriefEngine {
@@ -293,16 +349,13 @@ export class BriefEngine {
   /** Reads every brief again, as after an archival. */
   async load(): Promise<Corpus> {
     const files: SourceFile[] = [];
-    const accept = parseGlob(this.config.files);
-    const reject = this.config.exclude.map((pattern) => parseGlob(pattern));
-    const isBrief = (name: string): boolean =>
-      accept.ok && matchGlob(accept.glob, name) && !reject.some((r) => r.ok && matchGlob(r.glob, name));
+    const leftOut = briefNames(this.config);
     const read = async (directory: string, phase: Phase): Promise<boolean> => {
       const dir = normalisePath(directory);
       const names = await this.fs.list(dir);
       if (names === null) return false;
       for (const name of names) {
-        if (!isBrief(name)) continue;
+        if (leftOut(name) !== null) continue;
         const path = dir === '' ? name : `${dir}/${name}`;
         // The listing named it a file, so the read does not ask again.
         const text = await this.fs.read(path, true);
@@ -441,7 +494,8 @@ export class BriefEngine {
   async planArchive(reference: string, options: ArchiveOptions = {}): Promise<Plan> {
     const brief = this.find(reference);
     const date = options.date ?? today();
-    if (!isDate(date)) throw new EngineError('invalid', `"${date}" is not a date written YYYY-MM-DD`);
+    const refused = dateRefusal(date);
+    if (refused !== null) throw new EngineError('invalid', refused);
     if (options.noGit === true && (options.commit !== undefined || options.base !== undefined)) {
       throw new EngineError('invalid', 'a commit or a base needs git; drop --no-git, or drop --commit and --base');
     }
@@ -582,21 +636,38 @@ export class BriefEngine {
   }
 
   /** Scaffolds a brief and writes it; the file is new, or nothing is written. */
-  async create(options: NewOptions): Promise<{ file: string; content: string }> {
+  async create(options: NewOptions): Promise<Created> {
     const title = options.title.trim();
     if (title === '') throw new EngineError('invalid', 'a brief needs a title');
-    const id = options.id ?? nextId(this.corpus);
+    const slugs = this.config.id.style === 'slug';
+    // A slug is never allocated: the title is made one, word for word, and
+    // the caller shows it to the writer to keep or replace.
+    const idFrom: IdSource = options.id !== undefined ? 'option' : slugs ? 'title' : 'next';
+    const id = options.id ?? (slugs ? slugify(title, SLUG_MAX_LENGTH) : nextId(this.corpus));
     if (id === null) throw new EngineError('invalid', 'the ids here are not numbers, so there is no next one; pass --id');
-    if (/[\s/\\]/.test(id) || id.includes(this.config.id.separator)) {
-      throw new EngineError('invalid', `"${id}" cannot be an id: no whitespace, slashes or "${this.config.id.separator}"`);
+    if (slugs && !isSlug(id)) throw new EngineError('invalid', notASlug(id, idFrom === 'title' ? title : null));
+    // A slug holds no whitespace or slash, and a separator it can hold is
+    // refused where the id is read from the name; read from the front
+    // matter, the separator does not touch it.
+    if (!slugs && (/[\s/\\]/.test(id) || id.includes(this.config.id.separator))) {
+      throw new EngineError('invalid', `"${shown(id)}" cannot be an id: no whitespace, slashes or "${this.config.id.separator}"`);
     }
-    if (findBriefs(this.corpus, id).some((b) => b.id !== null)) throw new EngineError('exists', `the id "${id}" is taken`);
+    if (findBriefs(this.corpus, id).some((b) => b.id !== null)) throw new EngineError('exists', `the id "${shown(id)}" is taken`);
+    // The id asked about has no file yet; what it pairs with are briefs.
+    const mine = { id, file: null };
+    const clash = idPrefixes<{ readonly id: string | null; readonly file: string | null }>([...this.corpus.briefs, mine]).get(mine)?.[0];
+    if (clash !== undefined) {
+      // The other is a brief, paired by its id, so it has an id and a file.
+      const { message, whole } = idPrefixProblem(id, { id: clash.other.id!, file: clash.other.file! }, clash.otherIsCut);
+      throw new EngineError('exists', `${message}: a branch named for "${whole}" would name both; pass another id with --id`);
+    }
     if (options.type !== undefined && typeSections(this.config, options.type) === undefined) {
       const names = Object.keys(this.config.types);
       throw new EngineError('invalid', `"${options.type}" is not a brief type here; use one of ${names.join(', ') || '(none)'}`);
     }
     const date = options.date ?? today();
-    if (!isDate(date)) throw new EngineError('invalid', `"${date}" is not a date written YYYY-MM-DD`);
+    const undated = dateRefusal(date);
+    if (undated !== null) throw new EngineError('invalid', undated);
     const named = this.config.template;
     const template =
       named === null
@@ -623,10 +694,15 @@ export class BriefEngine {
       template,
     );
     const dir = normalisePath(this.config.briefs);
-    const file = `${dir}/${fileNameFor(this.config, id, title)}`;
+    const name = fileNameFor(this.config, id, title);
+    const file = `${dir}/${name}`;
     if (await this.fs.exists(file)) throw new EngineError('exists', `${file} already exists`);
+    // Written where no command reads it, a brief would be lost without a
+    // word: the default "[0-9]*.md" matches no slug's name.
+    const leftOut = briefNames(this.config)(name);
+    if (leftOut !== null) throw new EngineError('invalid', `${file} would be no brief: ${leftOut}`);
     await this.fs.write(file, content);
     await this.load();
-    return { file, content };
+    return { file, content, id, idFrom };
   }
 }

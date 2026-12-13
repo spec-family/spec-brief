@@ -75,6 +75,76 @@ export function duplicateIds(corpus: Corpus): Map<string, Brief[]> {
   return new Map([...groups].filter(([, members]) => members.length > 1));
 }
 
+/** Another holder of an id that one id is cut from, or cut to, before a hyphen. */
+export interface IdPrefix<T> {
+  readonly other: T;
+  /** Whether the other's id is the cut: `rotate` beside this `rotate-tokens`. */
+  readonly otherIsCut: boolean;
+}
+
+/** Adds a value to the list a key holds, in place: copied, a list of n would cost n² to fill. */
+function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list === undefined) map.set(key, [value]);
+  else list.push(value);
+}
+
+/** A node of the trie the ids are read through: the next node by the word up to the next hyphen, and what holds the id that ends here. */
+interface IdNode<T> {
+  readonly next: Map<string, IdNode<T>>;
+  readonly ends: T[];
+}
+
+/**
+ * The holders of ids that are one another cut before a hyphen, `rotate` and
+ * `rotate-tokens`, each with every other it pairs with, whichever is the
+ * shorter. A branch named for the longer, `brief/rotate-tokens`, names the
+ * shorter as well, and spec-harness refuses a branch that names two briefs
+ * (docs/records/2026-12-13-a-brief-id-can-be-a-slug.md). The ids compare as
+ * `idKey` and spec-harness compare them: `12-x` cut is `012`.
+ *
+ * Each character of each id is read a bounded number of times: the ids are
+ * walked through a trie of the words between their hyphens, where taking
+ * each cut out of each id would read an id once for every hyphen in it.
+ */
+export function idPrefixes<T extends { readonly id: string | null }>(holders: readonly T[]): Map<T, IdPrefix<T>[]> {
+  const node = (): IdNode<T> => ({ next: new Map(), ends: [] });
+  const root = node();
+  const byKey = new Map<string, T[]>();
+  for (const holder of holders) {
+    if (holder.id === null) continue;
+    let at = root;
+    for (const word of holder.id.split('-')) {
+      const next = at.next.get(word) ?? node();
+      at.next.set(word, next);
+      at = next;
+    }
+    at.ends.push(holder);
+    append(byKey, idKey(holder.id), holder);
+  }
+  const found = new Map<T, IdPrefix<T>[]>();
+  const pair = (cut: T, whole: T): void => {
+    append(found, cut, { other: whole, otherIsCut: false });
+    append(found, whole, { other: cut, otherIsCut: true });
+  };
+  for (const whole of holders) {
+    if (whole.id === null) continue;
+    const words = whole.id.split('-');
+    let at = root;
+    // Each cut ends before a hyphen: the words up to each but the last. The
+    // whole id was put in the trie, so its path is there.
+    for (const word of words.slice(0, -1)) {
+      at = at.next.get(word)!;
+      for (const cut of at.ends) pair(cut, whole);
+    }
+    // The first word is compared by value too, as `idKey` compares a
+    // number; spelt alike, the two were paired above.
+    const first = words[0]!;
+    if (words.length > 1) for (const cut of byKey.get(idKey(first)) ?? []) if (cut.id !== first) pair(cut, whole);
+  }
+  return found;
+}
+
 /** The live dependencies of a brief that are not archived yet. */
 export function pendingDependencies(corpus: Corpus, brief: Brief): string[] {
   return brief.dependsOn.filter((dependency) => {

@@ -16,7 +16,7 @@ import type { Plan } from './archive.js';
 import { reported } from './collisions.js';
 import { CONFIG_FILES, ConfigError, initialConfig } from './config.js';
 import { idKey } from './corpus.js';
-import { BriefEngine, EngineError, isDate, today } from './engine.js';
+import { BriefEngine, dateRefusal, EngineError, today } from './engine.js';
 import { NodeFileSystem } from './fs.js';
 import { GitError } from './git.js';
 import { failing, readingProblems, sortFindings, summarise } from './lint.js';
@@ -332,7 +332,8 @@ function checkValues(command: string | undefined, values: Values, positionals: r
   integer(values, 'pr', 1);
   dependencies(values);
   const date = text(values, 'date');
-  if (date !== undefined && !isDate(date)) throw new UsageError(`"${date}" is not a date written YYYY-MM-DD`);
+  const undated = date === undefined ? null : dateRefusal(date);
+  if (undated !== null) throw new UsageError(undated);
   for (const option of ['commit', 'base']) {
     // Handed to git, it would be read as one of git's options.
     const revision = text(values, option);
@@ -376,7 +377,7 @@ Usage:
 
 Commands:
   init                  write .spec-brief.json and the brief directories
-  new <title>           scaffold a brief with the next free id
+  new <title>           scaffold a brief with the next free id, or a slug of its title
   lint [brief...]       check briefs against the configuration
   list                  briefs with their status, wave and readiness
   matrix                scope collisions between briefs in the same wave
@@ -403,7 +404,7 @@ init:
   --archive <dir>       the directory of archived briefs; default <briefs>/archive
 
 new:
-  --id <id>             use this id instead of the next free one
+  --id <id>             use this id instead of the next free one, or the title's slug
   --type <type>         a brief type from the configuration
   --wave <n>            the wave it runs in
   --depends-on <ids>    comma-separated ids it runs after
@@ -773,8 +774,11 @@ async function runNew(run: Run): Promise<number> {
     protectedFiles: scopeOption(run.values, 'protected'),
     date: text(run.values, 'date') ?? run.today(),
   });
-  if (run.format === 'json') run.out(jsonDocument('new', run.version, { ok: true, file: created.file }));
-  else run.out(`wrote ${created.file}\n`);
+  if (run.format === 'json') run.out(jsonDocument('new', run.version, { ok: true, file: created.file, id: created.id, idFrom: created.idFrom }));
+  else if (created.idFrom === 'title') {
+    // A slug the writer did not give is shown, to be kept or replaced: it names the brief from here on.
+    run.out(`wrote ${created.file}\nits id, ${created.id}, is made of the title; keep it, or delete the file and pass the id you want with --id\n`);
+  } else run.out(`wrote ${created.file}\n`);
   return EXIT_OK;
 }
 

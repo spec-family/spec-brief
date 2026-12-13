@@ -7,6 +7,7 @@ import {
   labelMatches,
   lineEnding,
   normaliseLabel,
+  shown,
   slugify,
   splitLines,
   stripBom,
@@ -98,5 +99,17 @@ describe('templates', () => {
   it('lists the holes a line uses', () => {
     expect(templateHoles('**Archived {date}** in {pr}.')).toEqual(['date', 'pr']);
     expect(templateHoles('none here, {not a hole}')).toEqual([]);
+  });
+});
+
+describe('shown', () => {
+  it('repeats a text of 80 characters or fewer whole, and of a longer one the first 80 and an ellipsis, counting characters, not halves of one', () => {
+    const ellipsis = String.fromCharCode(0x2026);
+    expect(shown('')).toBe('');
+    expect(shown('a'.repeat(80))).toBe('a'.repeat(80));
+    expect(shown('a'.repeat(81))).toBe(`${'a'.repeat(80)}${ellipsis}`);
+    const face = String.fromCodePoint(0x1f600);
+    expect(shown(face.repeat(80))).toBe(face.repeat(80));
+    expect(shown(face.repeat(81))).toBe(`${face.repeat(80)}${ellipsis}`);
   });
 });

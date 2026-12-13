@@ -58,6 +58,14 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 12
+        },
+        "style": {
+          "description": "What \"new\" makes an id of: \"number\", the next free one, or \"slug\", words of a-z and 0-9 joined by hyphens, such as rotate-tokens.",
+          "type": "string",
+          "enum": [
+            "number",
+            "slug"
+          ]
         }
       },
       "additionalProperties": false

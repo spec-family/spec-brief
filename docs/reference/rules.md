@@ -12,6 +12,7 @@ What `lint`, `matrix`, `schedule` and `archive` report, by rule, with the severi
 | `status` | error | No status, a word the configuration does not use, or a status that disagrees with the directory. |
 | `id` | error | No id, or one with whitespace or a slash. |
 | `duplicate-id` | error | Two briefs, live or archived, with one id. |
+| `id-prefix` | error | Two briefs, live or archived, one of whose ids is the other cut before a hyphen: `rotate` and `rotate-tokens`, or `012` and `12-x`, numbers compared by value. A branch named for the longer, `brief/rotate-tokens`, names both, and spec-harness refuses it. Reported on both briefs, each naming the other: a slug holds no number to say which is the newer. `new` refuses such an id. |
 | `title` | warning | A live brief with no title. |
 | `unknown-type` | error | A type the configuration does not define. |
 | `missing-section` | error | A required section that is absent. |

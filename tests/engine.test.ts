@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { Plan, Waiver } from '../src/archive.js';
 import { BANNER_CLOSE, BANNER_OPEN } from '../src/brief.js';
 import { ConfigError, DEFAULT_CONFIG, resolveConfig } from '../src/config.js';
-import { BriefEngine, EngineError, isDate, today } from '../src/engine.js';
+import { BriefEngine, dateRefusal, EngineError, today } from '../src/engine.js';
 import { MemoryFileSystem, NotAFileError } from '../src/fs.js';
 import type { Git } from '../src/git.js';
 import type { Plugin, WaiveContext } from '../src/lint.js';
@@ -88,12 +88,46 @@ describe('dates', () => {
   });
 
   it('accepts only real calendar dates', () => {
-    expect(isDate('2026-09-24')).toBe(true);
-    expect(isDate('2026-02-30')).toBe(false);
-    expect(isDate('2026-9-24')).toBe(false);
-    expect(isDate('yesterday')).toBe(false);
+    expect(dateRefusal('2026-09-24')).toBeNull();
+    expect(dateRefusal('2024-02-29')).toBeNull();
+    expect(dateRefusal('1000-01-01')).toBeNull();
+    expect(dateRefusal('9999-12-31')).toBeNull();
+    expect(dateRefusal('2026-02-30')).toBe('"2026-02-30" is not a date written YYYY-MM-DD: 2026-02 has no day 30');
+    expect(dateRefusal('2026-02-29')).toBe('"2026-02-29" is not a date written YYYY-MM-DD: 2026-02 has no day 29');
+    expect(dateRefusal('2026-9-24')).toBe('"2026-9-24" is not a date written YYYY-MM-DD');
+    expect(dateRefusal('yesterday')).toBe('"yesterday" is not a date written YYYY-MM-DD');
     // A year past 9999 with its month is ten characters too, and is not a date written YYYY-MM-DD.
-    expect(isDate('+010000-01')).toBe(false);
+    expect(dateRefusal('+010000-01')).toBe('"+010000-01" is not a date written YYYY-MM-DD');
+  });
+
+  it('reads a date as spec-core does, which wants a year from 1000 on, and names each part that is wrong', () => {
+    // The round trip through Date took these: each is written YYYY-MM-DD,
+    // and spec-core's reading of a record's date, which every tool of the
+    // family shares, has no year that opens with 0.
+    for (const date of ['0999-12-31', '0001-01-01', '0000-01-01', '0400-02-29']) {
+      expect(dateRefusal(date), date).toBe(`"${date}" is not a date written YYYY-MM-DD: the year is before 1000`);
+    }
+    for (const [date, wrong] of [
+      // An early year's days are those of its own calendar: 0999 has no leap day, and 0400 had one.
+      ['0999-02-29', 'the year is before 1000; 0999-02 has no day 29'],
+      ['0999-13-45', 'the year is before 1000; there is no month 13; no month has a day 45'],
+      ['2026-13-01', 'there is no month 13'],
+      ['2020-13-01', 'there is no month 13'],
+      ['9999-13-01', 'there is no month 13'],
+      ['1000-00-31', 'there is no month 00'],
+      ['2026-00-00', 'there is no month 00; no month has a day 00'],
+      ['2026-04-31', '2026-04 has no day 31'],
+      ['2026-01-00', '2026-01 has no day 00'],
+      ['1900-02-29', '1900-02 has no day 29'],
+    ]) {
+      expect(dateRefusal(date!), date).toBe(`"${date}" is not a date written YYYY-MM-DD: ${wrong}`);
+    }
+    // Only a date written so is told of its parts: text around it is no date.
+    for (const date of ['x0999-12-31', '0999-12-31x', '0999-12-3', '10999-12-31']) {
+      expect(dateRefusal(date), date).toBe(`"${date}" is not a date written YYYY-MM-DD`);
+    }
+    // A text that long is shown cut.
+    expect(dateRefusal('9'.repeat(100))).toBe(`"${'9'.repeat(80)}${String.fromCharCode(0x2026)}" is not a date written YYYY-MM-DD`);
   });
 
   it('says which kind of error it raises', () => {
@@ -349,6 +383,144 @@ describe('an engine over memory', () => {
     const engine = memoryEngine({ 'briefs/B-1_x.md': goodBrief() }, resolveConfig({ files: '*.md' }));
     await engine.load();
     await expect(engine.create({ title: 'x' })).rejects.toThrow(new EngineError('invalid', 'the ids here are not numbers, so there is no next one; pass --id'));
+  });
+
+  it('says where each id came from: --id, or the next free number', async () => {
+    const engine = memoryEngine({});
+    await engine.load();
+    expect(await engine.create({ title: 'One', date: '2026-12-13' })).toMatchObject({ file: 'briefs/001_one.md', id: '001', idFrom: 'next' });
+    expect(await engine.create({ title: 'Two', id: '007', date: '2026-12-13' })).toMatchObject({ file: 'briefs/007_two.md', id: '007', idFrom: 'option' });
+  });
+
+  it('refuses an id that is another cut before a hyphen, or is cut to one, under any style', async () => {
+    const declared = resolveConfig({ files: '*.md', id: { source: 'frontmatter' } });
+    const engine = memoryEngine({ 'briefs/a.md': goodBrief({ id: 'B-1-x' }), 'briefs/archive/b.md': goodBrief({ status: 'archived', id: '"12"' }) }, declared);
+    await engine.load();
+    await expect(engine.create({ title: 'T', id: 'B-1', date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('exists', 'the id "B-1" is "B-1-x", briefs/a.md\'s id, cut before a hyphen: a branch named for "B-1-x" would name both; pass another id with --id'),
+    );
+    await expect(engine.create({ title: 'T', id: '012-y', date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('exists', 'the id "012-y" cut before a hyphen is "12", briefs/archive/b.md\'s id: a branch named for "012-y" would name both; pass another id with --id'),
+    );
+    // Nothing was written, and an id that is neither is taken as it was.
+    expect(engine.corpus.briefs.map((b) => b.id)).toEqual(['B-1-x', '12']);
+    expect(await engine.create({ title: 'T', id: 'B-1x', date: '2026-12-13' })).toMatchObject({ file: 'briefs/t.md', id: 'B-1x' });
+  });
+
+  it('writes no brief the configuration would not read, and says which key leaves it out', async () => {
+    const strays = memoryEngine({}, resolveConfig({ files: 'x*.md' }));
+    await strays.load();
+    await expect(strays.create({ title: 'T', date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('invalid', 'briefs/001_t.md would be no brief: "files" is "x*.md", which the name does not match; set it to a pattern that matches it, such as "*.md"'),
+    );
+    const left = memoryEngine({}, resolveConfig({ exclude: ['*_draft*.md', '0*_t.md'] }));
+    await left.load();
+    await expect(left.create({ title: 'T', date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('invalid', 'briefs/001_t.md would be no brief: "exclude" holds "0*_t.md", which matches the name; take it out, or name the brief otherwise'),
+    );
+    expect(await left.create({ title: 'U', date: '2026-12-13' })).toMatchObject({ file: 'briefs/001_u.md' });
+    expect(await strays.fs.exists('briefs/001_t.md')).toBe(false);
+    expect(await left.fs.exists('briefs/001_t.md')).toBe(false);
+  });
+
+  const slugs = (extra: Record<string, unknown> = {}): ReturnType<typeof resolveConfig> => resolveConfig({ files: '*.md', id: { style: 'slug', ...extra } });
+  const rule = 'under "id.style": "slug" an id is two words or more of a-z and 0-9 joined by hyphens, a letter first, such as rotate-tokens; pass one with --id';
+
+  it('makes a slug id of the title, names the file by it, and reads it back as the id; it allocates no number', async () => {
+    // Under the number style a word id leaves no next number, and new refuses.
+    const engine = memoryEngine({ 'briefs/B-1.md': goodBrief() }, slugs());
+    await engine.load();
+    const created = await engine.create({ title: '  Rotate the Tokens, now! ', date: '2026-12-13' });
+    expect(created).toMatchObject({ file: 'briefs/rotate-the-tokens-now.md', id: 'rotate-the-tokens-now', idFrom: 'title' });
+    expect(created.content).toContain(`\n# rotate-the-tokens-now ${String.fromCharCode(0x2014)} Rotate the Tokens, now!\n`);
+    expect(created.content).not.toContain('\nid:');
+    expect(engine.corpus.briefs.map((b) => b.id)).toEqual(['B-1', 'rotate-the-tokens-now']);
+    expect(await engine.create({ title: 'Anything', id: 'pin-by-digest', date: '2026-12-13' })).toMatchObject({ file: 'briefs/pin-by-digest.md', id: 'pin-by-digest', idFrom: 'option' });
+    // Declared in the front matter, the slug names the file too.
+    const declared = memoryEngine({}, slugs({ source: 'frontmatter' }));
+    await declared.load();
+    const written = await declared.create({ title: 'Other words', id: 'use-postgres', date: '2026-12-13' });
+    expect(written).toMatchObject({ file: 'briefs/use-postgres.md', id: 'use-postgres' });
+    expect(written.content).toContain('---\nid: use-postgres\n');
+    expect(declared.corpus.briefs.map((b) => b.id)).toEqual(['use-postgres']);
+    // Read from the front matter, a slug is not cut by a separator it holds.
+    const hyphens = memoryEngine({}, slugs({ source: 'frontmatter', separator: '-' }));
+    await hyphens.load();
+    expect(await hyphens.create({ title: 'Rotate tokens', date: '2026-12-13' })).toMatchObject({ file: 'briefs/rotate-tokens.md', id: 'rotate-tokens' });
+    expect(hyphens.corpus.briefs.map((b) => b.id)).toEqual(['rotate-tokens']);
+  });
+
+  it('cuts a long title into a slug at a word, within the longest slug', async () => {
+    const engine = memoryEngine({}, slugs());
+    await engine.load();
+    const created = await engine.create({ title: 'word '.repeat(30), date: '2026-12-13' });
+    // 19 words and their hyphens are 99 characters, and a 20th would make 104.
+    expect(created.id).toBe(Array.from({ length: 20 }, () => 'word').join('-').slice(0, 99));
+    expect(created.id.length).toBe(99);
+    // A title whose slug is the longest is kept whole.
+    const exact = await engine.create({ title: `a${'b'.repeat(96)} cd`, date: '2026-12-13' });
+    expect(exact.id).toBe(`a${'b'.repeat(96)}-cd`);
+    expect(exact.id.length).toBe(100);
+  });
+
+  it('refuses, under the slug style, a title that makes no slug and an id given that is none, with the reason and the way on', async () => {
+    const engine = memoryEngine({}, slugs());
+    await engine.load();
+    for (const [title, id, why] of [
+      ['Refactor', 'refactor', 'a single word'],
+      ['2FA rollout', '2fa-rollout', 'a digit opening it'],
+      ['!!!', '', 'nothing is written'],
+    ] as const) {
+      await expect(engine.create({ title, date: '2026-12-13' }), title).rejects.toThrow(new EngineError('invalid', `the title "${title}" makes "${id}", which is no slug (${why}): ${rule}`));
+    }
+    for (const [id, why] of [
+      ['042', 'a single word'],
+      ['Rotate-tokens', 'upper case'],
+      ['rotate_tokens', 'an underscore'],
+      ['2026-12-13-rotate-tokens', 'a date opening it, which makes it a dated record name'],
+    ] as const) {
+      await expect(engine.create({ title: 'T', id, date: '2026-12-13' }), id).rejects.toThrow(new EngineError('invalid', `"${id}" is no slug (${why}): ${rule}`));
+    }
+    expect(engine.corpus.briefs).toEqual([]);
+  });
+
+  it('refuses a slug id that is another cut before a hyphen, and one taken', async () => {
+    const engine = memoryEngine({ 'briefs/rotate-tokens.md': goodBrief() }, slugs());
+    await engine.load();
+    await expect(engine.create({ title: 'Rotate tokens fast', date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('exists', 'the id "rotate-tokens-fast" cut before a hyphen is "rotate-tokens", briefs/rotate-tokens.md\'s id: a branch named for "rotate-tokens-fast" would name both; pass another id with --id'),
+    );
+    await expect(engine.create({ title: 'Rotate tokens', date: '2026-12-13' })).rejects.toThrow(new EngineError('exists', 'the id "rotate-tokens" is taken'));
+    expect(await engine.create({ title: 'Rotate keys', date: '2026-12-13' })).toMatchObject({ id: 'rotate-keys' });
+  });
+
+  it('shows an id or a title past 80 characters cut, in each refusal of new', async () => {
+    const cut = (text: string): string => `${text.slice(0, 80)}${String.fromCharCode(0x2026)}`;
+    const word = 'a'.repeat(90);
+    const engine = memoryEngine({ [`briefs/${word}-b.md`]: goodBrief() }, slugs());
+    await engine.load();
+    const huge = word.repeat(10_000);
+    await expect(engine.create({ title: 'T', id: huge, date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${cut(huge)}" is no slug (a single word): ${rule}`));
+    await expect(engine.create({ title: 'A'.repeat(200), date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('invalid', `the title "${cut('A'.repeat(200))}" makes "${cut('a'.repeat(100))}", which is no slug (a single word): ${rule}`),
+    );
+    await expect(engine.create({ title: 'T', id: `${word}-b`, date: '2026-12-13' })).rejects.toThrow(new EngineError('exists', `the id "${cut(word)}" is taken`));
+    await expect(engine.create({ title: 'T', id: `${word}-b-c`, date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('exists', `the id "${cut(word)}" cut before a hyphen is "${cut(word)}", briefs/${word}-b.md's id: a branch named for "${cut(word)}" would name both; pass another id with --id`),
+    );
+    const numbered = memoryEngine({});
+    await numbered.load();
+    await expect(numbered.create({ title: 'T', id: `${word} b`, date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${cut(word)}" cannot be an id: no whitespace, slashes or "_"`));
+    // An id of 80 characters is shown whole.
+    await expect(engine.create({ title: 'T', id: 'b'.repeat(80), date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${'b'.repeat(80)}" is no slug (a single word): ${rule}`));
+  });
+
+  it('writes no slug brief where the files pattern reads none, as the default does not', async () => {
+    const engine = memoryEngine({}, resolveConfig({ id: { style: 'slug' } }));
+    await engine.load();
+    await expect(engine.create({ title: 'Rotate tokens', date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('invalid', 'briefs/rotate-tokens.md would be no brief: "files" is "[0-9]*.md", which the name does not match; set it to a pattern that matches it, such as "*.md"'),
+    );
   });
 
   it('refuses in one line a template that is not a file, writes no brief, and passes on any other failure to read one', async () => {

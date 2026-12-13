@@ -33,7 +33,7 @@ describe('the vendored spec-core', () => {
   });
 
   it('holds the modules spec-brief uses, and the ones they import', () => {
-    expect(Object.keys(record.modules).sort()).toEqual(['color', 'markdown', 'path', 'pattern', 'report', 'text']);
+    expect(Object.keys(record.modules).sort()).toEqual(['color', 'markdown', 'path', 'pattern', 'records', 'report', 'text']);
   });
 
   for (const [module, { files }] of Object.entries(record.modules)) {

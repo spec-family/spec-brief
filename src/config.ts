@@ -22,6 +22,7 @@ import { statusWord } from './references.js';
 import { type Schema, toJsonSchema, validate } from './schema.js';
 import { inWords, templateHoles } from './text.js';
 import type { SeveritySetting } from './types.js';
+import { isSlug } from './vendor/spec-core/records/index.js';
 
 export interface SectionRule {
   readonly name: string;
@@ -60,6 +61,8 @@ export interface Config {
     readonly source: 'filename' | 'frontmatter';
     readonly separator: string;
     readonly digits: number;
+    /** What `new` makes an id of: the next free number, or a slug of the title (docs/records/2026-12-13-a-brief-id-can-be-a-slug.md). */
+    readonly style: 'number' | 'slug';
   };
   readonly status: {
     readonly field: string | null;
@@ -178,6 +181,11 @@ export const CONFIG_SCHEMA: Schema = {
         source: { type: 'string', enum: ['filename', 'frontmatter'], description: 'Where a brief id comes from.' },
         separator: { type: 'string', minLength: 1, description: 'Separates the id from the slug in a file name.' },
         digits: { type: 'integer', minimum: 1, maximum: 12, description: 'Width of an allocated numeric id.' },
+        style: {
+          type: 'string',
+          enum: ['number', 'slug'],
+          description: 'What "new" makes an id of: "number", the next free one, or "slug", words of a-z and 0-9 joined by hyphens, such as rotate-tokens.',
+        },
       },
     },
     status: {
@@ -267,7 +275,7 @@ export const DEFAULT_CONFIG: Config = {
   files: '[0-9]*.md',
   exclude: [],
   template: null,
-  id: { source: 'filename', separator: '_', digits: 3 },
+  id: { source: 'filename', separator: '_', digits: 3, style: 'number' },
   status: { field: 'status', draft: 'draft', active: 'active', deferred: 'deferred', archived: 'archived' },
   sections: [
     section('Intent', {
@@ -448,6 +456,19 @@ export function statusWords(config: Config): string[] {
   return [draft, active, deferred, archived].filter((w) => w !== null);
 }
 
+/**
+ * The first character of a separator that a slug can hold, or undefined. An
+ * id is read from a file name up to its first separator, so a separator a
+ * slug can hold would end a slug's id inside it: `rotate-tokens.md` under
+ * "-" is the brief "rotate". Any such character is refused, not only one
+ * that does cut a slug, so the question stays one of characters. Each is
+ * asked of spec-core's grammar, which holds a slug's characters, between
+ * two letters of a slug of two words.
+ */
+function slugHeld(separator: string): string | undefined {
+  return [...separator].find((character) => isSlug(`a${character}a-a`));
+}
+
 /** What the schema cannot say: relationships between values. */
 function checkConfig(config: Config): string[] {
   const problems: string[] = [];
@@ -490,6 +511,12 @@ function checkConfig(config: Config): string[] {
         problems.push(`"archiving.banner" uses {${hole}}; the placeholders are ${BANNER_PLACEHOLDERS.map((p) => `{${p}}`).join(', ')}`);
       }
     }
+  }
+  const held = slugHeld(config.id.separator);
+  if (config.id.style === 'slug' && config.id.source === 'filename' && held !== undefined) {
+    problems.push(
+      `"id.separator" is "${config.id.separator}", and "${held}" can stand in a slug: under "id.style": "slug" an id is read from a file name up to its first separator, so a slug could be cut short, as "-" cuts rotate-tokens.md to "rotate"; use "_", the default, or a separator with no letter a-z, digit or hyphen in it`,
+    );
   }
   // A row's status is read by the word it opens with, so a status of two
   // words, one with a colon in it or one with a space around it would settle
@@ -579,7 +606,9 @@ export function initialConfig(briefs: string, archive: string): Record<string, u
     files: d.files,
     exclude: d.exclude,
     template: d.template,
-    id: d.id,
+    // The default style is left out: 0.16 refuses a key it does not know,
+    // and a file this writes is shared with whoever runs an older release.
+    id: { source: d.id.source, separator: d.id.separator, digits: d.id.digits },
     status: d.status,
     sections: d.sections.map(sectionJson),
     sectionOrder: d.sectionOrder,

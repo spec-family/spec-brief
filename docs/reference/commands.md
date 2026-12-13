@@ -10,6 +10,24 @@ Writes `.spec-brief.json` with every default spelled out, and creates the brief 
 
 Scaffolds a brief with the next free number - one more than the highest id, live or archived, since ids are never reused - and every required section, each holding its `hint` in a comment. A comment is not content, so a fresh brief reads as unwritten until someone writes it. `--id`, `--type`, `--wave`, `--depends-on 7,8` and `--date` fill the front matter; without `--date` the date is [today's](options.md#todays-date). `--affected` and `--protected` fill `affectedFiles` and `protectedFiles` with globs written with commas between them, `--affected "src/auth/**,docs/{a,b}.md"`: a comma inside braces is the glob's own. A configured template takes them where it writes `{affectedFiles}` and `{protectedFiles}`, and a template with no such place is refused, rather than the scope left out without a word.
 
+Under `"id": { "style": "slug" }` ([slug ids](configuration.md#slug-ids)) no number is allocated. The id is `--id`, or a slug made of the title: its letters lower-cased, its accents dropped, every run of anything else a hyphen, cut at a word to 100 characters at most. `new "Rotate the tokens"` writes `briefs/rotate-the-tokens.md`, and says the slug it made, for the writer to keep or replace; dev-method makes no slug without a word:
+
+```text
+wrote briefs/rotate-the-tokens.md
+its id, rotate-the-tokens, is made of the title; keep it, or delete the file and pass the id you want with --id
+```
+
+A slug given with `--id` is not repeated. The file is named by the slug whole, under either `source`, and with `source: "frontmatter"` the slug is written as its `id` too. A title or an `--id` that makes no slug is refused with spec-core's reason - a single word, upper case, a digit or a date first - and nothing is written: `new "Refactor"` asks for `--id`.
+
+Under either style `new` refuses, and writes nothing for:
+
+- **an id that is taken**, live or archived;
+- **an id that is another's cut before a hyphen, or that another is cut to**, `rotate-tokens-fast` beside `rotate-tokens`, which [`id-prefix`](rules.md) would report;
+- **a brief the configuration would not read**: a name `files` does not match, or one an `exclude` pattern does, each named;
+- **a `--date` that is no day of the calendar written `YYYY-MM-DD`**, its year from 1000 on, as spec-core reads the date of a record's name.
+
+`--format json` gives the brief's `file`, its `id`, and `idFrom`, where the id came from: `option` (`--id`), `next` (the next free number) or `title` (a slug made of the title).
+
 ## `spec-brief lint [brief...]`
 
 Checks every brief, or the ones named. A draft (`status: draft`) gets its unwritten sections as warnings; an active brief gets them as errors. Archived briefs are frozen records: they are checked for identity and for the freeze, never against today's schema.

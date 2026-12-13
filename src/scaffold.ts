@@ -39,7 +39,13 @@ export function nextId(corpus: Corpus): string | null {
   return String(next).padStart(corpus.config.id.digits, '0');
 }
 
+/**
+ * A new brief's file name. A slug id is the name whole, `rotate-tokens.md`,
+ * and reads back as the id: from the name, which the configuration keeps
+ * every separator from cutting, or from the `id` the front matter is given.
+ */
 export function fileNameFor(config: Config, id: string, title: string): string {
+  if (config.id.style === 'slug') return `${id}.md`;
   const slug = slugify(title);
   if (config.id.source === 'frontmatter') return `${slug === '' ? id : slug}.md`;
   return slug === '' ? `${id}.md` : `${id}${config.id.separator}${slug}.md`;

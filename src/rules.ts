@@ -10,7 +10,7 @@
 
 import { BUILT_IN_FIELDS, type Brief, knownFields, lineOfField } from './brief.js';
 import { type Config, type SectionRule, statusWords, typeSections } from './config.js';
-import { type Corpus, cycleSubject, dependencyCycles, duplicateIds, idKey, resolveDependency } from './corpus.js';
+import { type Corpus, cycleSubject, dependencyCycles, duplicateIds, idKey, idPrefixes, type IdPrefix, resolveDependency } from './corpus.js';
 import { findEntry, keyName } from './frontmatter.js';
 import { integrityOf } from './integrity.js';
 import { literal } from './literal.js';
@@ -19,7 +19,7 @@ import { hasContent, type Section } from './markdown.js';
 import { closest } from './schema.js';
 import { contradictions, patternsOf, scopeOf, type ScopePattern } from './scope.js';
 import { claimLabel, lookUp, type Reference, type ReferenceField, rowStatus, statusWord } from './references.js';
-import { inWords, labelMatches } from './text.js';
+import { inWords, labelMatches, shown } from './text.js';
 import { namesAnEvent } from './trigger.js';
 import type { Severity, SeveritySetting } from './types.js';
 
@@ -65,10 +65,25 @@ export interface Rule extends RuleInfo {
 export interface SharedAnalysis {
   readonly cycles: readonly (readonly Brief[])[];
   readonly duplicates: ReadonlyMap<string, readonly Brief[]>;
+  /** Each brief whose id is another's cut before a hyphen, or is cut to one, with those others. */
+  readonly prefixes: ReadonlyMap<Brief, readonly IdPrefix<Brief>[]>;
 }
 
 export function analyse(corpus: Corpus): SharedAnalysis {
-  return { cycles: dependencyCycles(corpus), duplicates: duplicateIds(corpus) };
+  return { cycles: dependencyCycles(corpus), duplicates: duplicateIds(corpus), prefixes: idPrefixes(corpus.briefs) };
+}
+
+/**
+ * What `id-prefix` says of an id beside another's, and `new` of an id it
+ * refuses for it: which is the cut, and the whole id, which a branch is
+ * named for and which names both. Each id is shown as `shown` cuts it: one
+ * declared in front matter has no bound.
+ */
+export function idPrefixProblem(id: string, other: { readonly id: string; readonly file: string }, otherIsCut: boolean): { readonly message: string; readonly whole: string } {
+  const [mine, theirs] = [shown(id), shown(other.id)];
+  return otherIsCut
+    ? { message: `the id "${mine}" cut before a hyphen is "${theirs}", ${other.file}'s id`, whole: mine }
+    : { message: `the id "${mine}" is "${theirs}", ${other.file}'s id, cut before a hyphen`, whole: theirs };
 }
 
 const at = (line0: number): number => line0 + 1;
@@ -483,7 +498,7 @@ export const RULES: readonly Rule[] = [
     id: 'duplicate-id',
     severity: 'error',
     description: 'No two briefs share an id, live or archived.',
-    check: ({ brief, shared }) => {
+    check: ({ brief, shared, config }) => {
       // No group is keyed by a missing id, so this check is for the type alone.
       if (brief.id === null) return [];
       const group = shared.duplicates.get(idKey(brief.id));
@@ -492,10 +507,29 @@ export const RULES: readonly Rule[] = [
         {
           line: 1,
           message: `the id "${brief.id}" is also ${(group[0] as Brief).file}'s`,
-          hint: 'ids are allocated once and never reused; give this brief the next free one',
+          // A slug is not allocated, so there is no next one to give.
+          hint: config.id.style === 'slug' ? 'give this brief a slug no other brief has' : 'ids are allocated once and never reused; give this brief the next free one',
         },
       ];
     },
+  },
+  {
+    id: 'id-prefix',
+    severity: 'error',
+    description: 'No brief id is another cut before a hyphen, live or archived: a branch named for "rotate-tokens" names "rotate" too.',
+    // Reported on both briefs: neither id is the newer by its shape, since a
+    // slug holds no number to say which came first.
+    check: ({ brief, shared }) =>
+      (shared.prefixes.get(brief) ?? []).map(({ other, otherIsCut }) => {
+        // A brief is paired by its id, so both have one.
+        const { message, whole } = idPrefixProblem(brief.id!, { id: other.id!, file: other.file }, otherIsCut);
+        return {
+          line: 1,
+          message,
+          hint: `a branch named for "${whole}" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen`,
+          subject: other.file,
+        };
+      }),
   },
   {
     id: 'title',

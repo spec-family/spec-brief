@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Corpus, dependencyCycles, findBriefs, idKey, isReady, pendingDependencies, resolveDependency, waitingOnDeferred } from '../src/corpus.js';
+import { type Corpus, dependencyCycles, findBriefs, idKey, idPrefixes, isReady, pendingDependencies, resolveDependency, waitingOnDeferred } from '../src/corpus.js';
 import { collisionFindings, collisions, reported } from '../src/collisions.js';
 import { config, corpusOf, goodBrief } from './helpers.js';
 import { fastestInTurn, instrumented } from './timing.js';
@@ -38,6 +38,81 @@ describe('finding briefs', () => {
     const twice = corpusOf({ 'briefs/archive/005_old.md': archived(), 'briefs/005_new.md': goodBrief() });
     expect(resolveDependency(twice, '5')?.file).toBe('briefs/005_new.md');
     expect(resolveDependency(twice, '6')).toBeUndefined();
+  });
+});
+
+describe('ids that are one another cut before a hyphen', () => {
+  type Held = { readonly id: string | null; readonly name: string };
+  const held = (...ids: (string | null)[]): Held[] => ids.map((id, i) => ({ id, name: `h${i}` }));
+  /** Each holder's partners as `other` or `other (cut)`, by name, in the order found. */
+  const pairs = (holders: readonly Held[]): Record<string, string[]> =>
+    Object.fromEntries([...idPrefixes(holders)].map(([holder, found]) => [holder.name, found.map(({ other, otherIsCut }) => `${other.name}${otherIsCut ? ' (cut)' : ''}`)]));
+
+  it('pairs an id with the ids it is cut to before each hyphen, both ways', () => {
+    expect(pairs(held('rotate', 'rotate-tokens'))).toEqual({ h0: ['h1'], h1: ['h0 (cut)'] });
+    // Every hyphen cuts: a-b-c is a and a-b cut.
+    expect(pairs(held('a-b-c', 'a', 'a-b'))).toEqual({ h1: ['h0', 'h2'], h0: ['h1 (cut)', 'h2 (cut)'], h2: ['h0', 'h1 (cut)'] });
+    // Two holders of one id are each paired; that they share it is duplicate-id's.
+    expect(pairs(held('x-y', 'x', 'x'))).toEqual({ h1: ['h0'], h0: ['h1 (cut)', 'h2 (cut)'], h2: ['h0'] });
+    // A hyphen that ends an id cuts it too, as a branch's run is cut before one.
+    expect(pairs(held('a-', 'a'))).toEqual({ h1: ['h0'], h0: ['h1 (cut)'] });
+    // Two hyphens together cut before each.
+    expect(pairs(held('a--b', 'a-', 'a'))).toEqual({ h2: ['h0', 'h1'], h0: ['h2 (cut)', 'h1 (cut)'], h1: ['h0', 'h2 (cut)'] });
+  });
+
+  it('pairs no id cut anywhere but before a hyphen, or with a character changed, and no holder with no id', () => {
+    for (const ids of [
+      ['rotate', 'rotatetokens'],
+      ['rotate-tokens', 'rotate-tokens2'],
+      ['tokens', 'rotate-tokens'],
+      ['rotate', 'rotate_tokens'],
+      ['rotate', 'rotate.tokens'],
+      ['Rotate', 'rotate-tokens'],
+      ['rotate', 'Rotate-tokens'],
+      ['otate', 'rotate-tokens'],
+      ['a-b', 'a-c'],
+      ['a', '-a'],
+      [null, 'a-b'],
+      ['a-b', null],
+      ['a-b', 'a-b'],
+      ['12', 'x-12-y'],
+      // A number later in an id is text, and is not compared by value.
+      ['012', 'x-12-y'],
+      ['12', 'x-012-y'],
+      ['12', '1-2'],
+      ['2', '12-x'],
+    ]) {
+      expect(pairs(held(...ids)), ids.join(' ')).toEqual({});
+    }
+  });
+
+  it('compares a number before the first hyphen by value, as a branch names a brief, and once where both spell it alike', () => {
+    expect(pairs(held('012', '12-x'))).toEqual({ h1: ['h0 (cut)'], h0: ['h1'] });
+    expect(pairs(held('12', '012-x'))).toEqual({ h1: ['h0 (cut)'], h0: ['h1'] });
+    expect(pairs(held('012', '012-x'))).toEqual({ h0: ['h1'], h1: ['h0 (cut)'] });
+    expect(pairs(held('012', '12', '012-x'))).toEqual({ h0: ['h2'], h2: ['h0 (cut)', 'h1 (cut)'], h1: ['h2'] });
+    // Past the first hyphen ids are text: 012-x is not 12-x cut.
+    expect(pairs(held('12-x', '012-x-y'))).toEqual({});
+    expect(pairs(held('1-2', '1-02-x'))).toEqual({});
+  });
+
+  it('reads each id a bounded number of times, however many hyphens it holds', async () => {
+    // Every cut of one id is another's whole: taking the cuts out of each id
+    // would read an id once for each of its hyphens, the square of its length in all.
+    const ids = (n: number): Held[] => held('a-'.repeat(n).slice(0, -1), `${'a-'.repeat(n)}b`);
+    expect(pairs(ids(3))).toEqual({ h0: ['h1'], h1: ['h0 (cut)'] });
+    if (instrumented()) return;
+    const [small, large] = [ids(20_000), ids(80_000)];
+    // Four times the hyphens take four times as long, linear; twice that is
+    // allowed, and 50 ms for noise.
+    const [fourSmall, oneLarge] = (await fastestInTurn(
+      3,
+      () => {
+        for (let n = 0; n < 4; n += 1) idPrefixes(small);
+      },
+      () => idPrefixes(large),
+    )) as [number, number];
+    expect(oneLarge).toBeLessThan(2 * fourSmall + 50);
   });
 });
 

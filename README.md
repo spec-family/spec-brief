@@ -89,7 +89,7 @@ Every privilege change issues a new session token and invalidates the old one.
 | Command | What it does |
 | --- | --- |
 | `spec-brief init` | Writes `.spec-brief.json` with every default spelled out, and the brief and archive directories. |
-| `spec-brief new <title>` | Scaffolds a brief with the next free number and every required section. |
+| `spec-brief new <title>` | Scaffolds a brief with the next free number, or a slug of its title, and every required section. |
 | `spec-brief lint [brief...]` | Checks every brief, or the ones named, against the sections and fields the repository requires, and an archived one for its freeze. |
 | `spec-brief list` | Live briefs with their status, wave, task count, readiness and title; `--ready` for the ones that can run now. |
 | `spec-brief matrix` | Compares the scopes of the briefs in each wave as globs, and names a file two of them would both write. |
@@ -109,7 +109,7 @@ Every privilege change issues a new session token and invalidates the old one.
 
 | What | Rules |
 | --- | --- |
-| The text and its front matter | `encoding`, `front-matter`, `field`, `unknown-field`, `status`, `id`, `duplicate-id`, `title`, `unknown-type` |
+| The text and its front matter | `encoding`, `front-matter`, `field`, `unknown-field`, `status`, `id`, `duplicate-id`, `id-prefix`, `title`, `unknown-type` |
 | The sections | `missing-section`, `duplicate-section`, `empty-section`, `placeholder`, `missing-checklist`, `must-contain`, `section-order` |
 | Dependencies and deferred work | `dependency`, `dependency-cycle`, `wave-order`, `deferral-trigger` |
 | Claims raised and rows awaited | `raises`, `awaits` |

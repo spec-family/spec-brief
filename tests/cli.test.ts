@@ -879,7 +879,8 @@ describe('an option given two values, and a wrong line beside --help', () => {
     [['archive', '1', '--dry-run', '--pr', '0'], '--pr must be a whole number of at least 1, not "0"'],
     [['new', 'T', '--depends-on', ','], '--depends-on is ",", which names no brief; give it ids with commas between them, as in 7,8, or leave the option out'],
     [['new', 'T', '--depends-on', '1,,2'], '--depends-on is "1,,2", which names no brief in one of its places; give it ids with one comma between each two, as in 7,8, and none before or after'],
-    [['new', 'T', '--date', '2026-02-30'], '"2026-02-30" is not a date written YYYY-MM-DD'],
+    [['new', 'T', '--date', '2026-02-30'], '"2026-02-30" is not a date written YYYY-MM-DD: 2026-02 has no day 30'],
+    [['new', 'T', '--date', '0999-12-31'], '"0999-12-31" is not a date written YYYY-MM-DD: the year is before 1000'],
     [['archive', '1', '--dry-run', '--date', 'today'], '"today" is not a date written YYYY-MM-DD'],
     [['archive', '1', '--dry-run', '--commit=-x'], '"-x" is not a revision'],
     [['archive', '1', '--dry-run', '--base=-x'], '"-x" is not a revision'],
@@ -1107,7 +1108,7 @@ describe('init and new', () => {
     const text = readFileSync(join(root, 'briefs', '001_rotate-the-tokens.md'), 'utf8');
     expect(text).toContain('date: 2026-09-24\ntype: feature\nwave: 2\ndependsOn: ["7", "8"]');
     const json = await run(root, ['new', 'Second', '--format', 'json', '--date', '2026-01-02']);
-    expect(JSON.parse(json.out)).toEqual(expect.objectContaining({ command: 'new', ok: true, file: 'briefs/002_second.md' }));
+    expect(JSON.parse(json.out)).toEqual(expect.objectContaining({ command: 'new', ok: true, file: 'briefs/002_second.md', id: '002', idFrom: 'next' }));
     expect(readFileSync(join(root, 'briefs', '002_second.md'), 'utf8')).toContain('\ndate: 2026-01-02\n');
     expect((await run(root, ['new'])).err).toBe('spec-brief: new needs a title: spec-brief new "<title>"\n');
     expect((await run(root, ['new', '  '])).err).toBe('spec-brief: new needs a title: spec-brief new "<title>"\n');
@@ -1119,6 +1120,41 @@ describe('init and new', () => {
     // The least a number may be is allowed.
     expect((await run(root, ['new', 'Third', '--wave', '0'])).out).toBe('wrote briefs/003_third.md\n');
     expect(readFileSync(join(root, 'briefs', '003_third.md'), 'utf8')).toContain('\nwave: 0\n');
+  });
+
+  it('says the slug it made of a title, for the writer to keep or replace, and nothing more of one given', async () => {
+    const root = dir('cli-new-slug');
+    writeTree(root, { '.spec-brief.json': JSON.stringify({ files: '*.md', exclude: ['README.md'], id: { style: 'slug' } }) });
+    expect(await run(root, ['new', 'Rotate', 'the', 'tokens'])).toEqual({
+      code: EXIT_OK,
+      out: 'wrote briefs/rotate-the-tokens.md\nits id, rotate-the-tokens, is made of the title; keep it, or delete the file and pass the id you want with --id\n',
+      err: '',
+    });
+    expect(await run(root, ['new', 'Pins', '--id', 'pin-by-digest'])).toEqual({ code: EXIT_OK, out: 'wrote briefs/pin-by-digest.md\n', err: '' });
+    const json = await run(root, ['new', 'Use Postgres', '--format', 'json']);
+    expect(JSON.parse(json.out)).toEqual(expect.objectContaining({ command: 'new', ok: true, file: 'briefs/use-postgres.md', id: 'use-postgres', idFrom: 'title' }));
+    expect(JSON.parse((await run(root, ['new', 'X', '--id', 'x-y', '--format', 'json'])).out)).toEqual(expect.objectContaining({ id: 'x-y', idFrom: 'option' }));
+    expect(await run(root, ['new', 'Refactor'])).toEqual({
+      code: EXIT_ERROR,
+      out: '',
+      err: 'spec-brief: the title "Refactor" makes "refactor", which is no slug (a single word): under "id.style": "slug" an id is two words or more of a-z and 0-9 joined by hyphens, a letter first, such as rotate-tokens; pass one with --id\n',
+    });
+    expect(readdirSync(join(root, 'briefs')).sort()).toEqual(['pin-by-digest.md', 'rotate-the-tokens.md', 'use-postgres.md', 'x-y.md']);
+    expect((await run(root, ['lint'])).code).toBe(EXIT_OK);
+    // The ids read back from the names: list shows them.
+    const listed = JSON.parse((await run(root, ['list', '--format', 'json'])).out) as { briefs: { id: string }[] };
+    expect(listed.briefs.map((b) => b.id).sort()).toEqual(['pin-by-digest', 'rotate-the-tokens', 'use-postgres', 'x-y']);
+  });
+
+  it('refuses a slug style whose separator a slug can hold, with exit 2, before it reads a brief', async () => {
+    const root = dir('cli-new-slug-separator');
+    writeTree(root, { '.spec-brief.json': JSON.stringify({ files: '*.md', id: { style: 'slug', separator: '-' } }), 'briefs/rotate-tokens.md': '# T\n' });
+    for (const argv of [['lint'], ['list'], ['new', 'Rotate tokens']]) {
+      const result = await run(root, argv);
+      expect(result.code, argv.join(' ')).toBe(EXIT_ERROR);
+      expect(result.err, argv.join(' ')).toContain('"id.separator" is "-", and "-" can stand in a slug');
+    }
+    expect(readdirSync(join(root, 'briefs'))).toEqual(['rotate-tokens.md']);
   });
 
   it('scaffolds the scope given, with a glob\'s own commas kept, and refuses a list with a place that names nothing', async () => {

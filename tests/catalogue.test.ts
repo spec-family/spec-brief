@@ -37,6 +37,7 @@ describe('the rule catalogue', () => {
       status: 'error',
       id: 'error',
       'duplicate-id': 'error',
+      'id-prefix': 'error',
       title: 'warning',
       'unknown-type': 'error',
       'missing-section': 'error',
@@ -106,6 +107,18 @@ describe('what lint says', () => {
     ]);
     const byName = corpusOf({ 'briefs/_x.md': goodBrief() }, config({ id: { separator: 'x' }, files: '*.md' }));
     expect(table(await lint(byName))).toEqual([]);
+  });
+
+  it('about slug ids, one the other cut before a hyphen', async () => {
+    const cfg = config({ id: { style: 'slug' }, files: '*.md' });
+    const corpus = corpusOf({ 'briefs/rotate-tokens.md': goodBrief(), 'briefs/rotate-tokens-fast.md': goodBrief(), 'briefs/archive/rotate-tokens.md': goodBrief({ status: 'archived' }) }, cfg);
+    expect(table(await lint(corpus))).toEqual([
+      'briefs/archive/rotate-tokens.md:1 error id-prefix: the id "rotate-tokens" is "rotate-tokens-fast", briefs/rotate-tokens-fast.md\'s id, cut before a hyphen | a branch named for "rotate-tokens-fast" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen',
+      'briefs/rotate-tokens-fast.md:1 error id-prefix: the id "rotate-tokens-fast" cut before a hyphen is "rotate-tokens", briefs/archive/rotate-tokens.md\'s id | a branch named for "rotate-tokens-fast" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen',
+      'briefs/rotate-tokens-fast.md:1 error id-prefix: the id "rotate-tokens-fast" cut before a hyphen is "rotate-tokens", briefs/rotate-tokens.md\'s id | a branch named for "rotate-tokens-fast" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen',
+      'briefs/rotate-tokens.md:1 error duplicate-id: the id "rotate-tokens" is also briefs/archive/rotate-tokens.md\'s | give this brief a slug no other brief has',
+      'briefs/rotate-tokens.md:1 error id-prefix: the id "rotate-tokens" is "rotate-tokens-fast", briefs/rotate-tokens-fast.md\'s id, cut before a hyphen | a branch named for "rotate-tokens-fast" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen',
+    ]);
   });
 
   it('about sections', async () => {
