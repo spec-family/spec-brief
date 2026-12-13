@@ -15,7 +15,7 @@ what a run reports.
 
 A brief can be named by a slug, `rotate-tokens`, where a repository sets
 `"id": { "style": "slug" }`, as dev-method 1.10.0 names its records. Nothing
-changes under the default. Six things a run or a script can see change,
+changes under the default. Seven things a run or a script can see change,
 each under Changed with how to upgrade; spec-core's `records` module,
 copied at e476c8b, reads every name and date
 ([the record](https://github.com/spec-family/spec-brief/blob/main/docs/records/2026-12-13-a-brief-id-can-be-a-slug.md)).
@@ -38,6 +38,9 @@ copied at e476c8b, reads every name and date
   written, and where it came from, `option` (`--id`), `next` (the next free
   number) or `title` (a slug made of the title). `schemaVersion` stays 3: a
   field is added, none changes.
+  Upgrading: nothing to do.
+- **The library exports `Created` and `IdSource`**, the types of what
+  `BriefEngine.create` answers: `file`, `content`, `id` and `idFrom`.
   Upgrading: nothing to do.
 
 ### Changed
@@ -65,10 +68,14 @@ copied at e476c8b, reads every name and date
   `YYYY-MM-DD`, its year from 1000 on.** `new --date`, `archive --date`
   and the engine's `create` and `planArchive` took `0999-12-31` and
   `0000-01-01`, which a round trip through `Date` kept; each is refused now,
-  exit 2, with `"0999-12-31" is not a date written YYYY-MM-DD from the year
-  1000 on`. Every other date answers as it did, and `SOURCE_DATE_EPOCH`
-  gives none before 1970.
-  Upgrading: write a year from 1000 on.
+  exit 2, with `"0999-12-31" is not a date written YYYY-MM-DD: the year is
+  before 1000`. Every other date is taken or refused as it was, and
+  `SOURCE_DATE_EPOCH` gives none before 1970. A refusal of a text written
+  `YYYY-MM-DD` now names each part that is wrong, the year, the month or
+  the day: `"2026-02-30" is not a date written YYYY-MM-DD: 2026-02 has no
+  day 30`.
+  Upgrading: write a year from 1000 on; a script that matches the refusal
+  matches its start.
 - **`new` says the slug it made of a title**, on a line after
   `wrote <file>`, for the writer to keep or replace: dev-method makes no
   slug without a word. Only under `"style": "slug"` and without `--id`;
@@ -79,11 +86,16 @@ copied at e476c8b, reads every name and date
   `files` does not match, or one an `exclude` pattern matches, was written
   and then read by no command; it is refused now, exit 2, naming the key
   and the pattern, and nothing is written. The default `files`,
-  `[0-9]*.md`, matches every name `new` writes under the number style, and
-  no slug's.
+  `[0-9]*.md`, matches every name with a number `new` allocates, or an
+  `--id` that opens with a digit, and no slug's: `new Z --id word` wrote
+  `briefs/word_z.md`, which no command read, and is refused now.
   Upgrading: set `files` and `exclude` to match the names `new` writes.
 - **`duplicate-id` under the slug style asks for another slug**, where it
   asked for the next free number, which the style does not allocate.
+  Upgrading: nothing to do.
+- **A refusal of `new` shows an id, a title or a date of more than 80
+  characters cut**, its first 80 and an ellipsis, and so does `id-prefix`:
+  given a megabyte, each printed a megabyte.
   Upgrading: nothing to do.
 
 ### Development
