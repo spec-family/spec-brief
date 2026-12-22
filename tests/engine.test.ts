@@ -397,14 +397,27 @@ describe('an engine over memory', () => {
     const engine = memoryEngine({ 'briefs/a.md': goodBrief({ id: 'B-1-x' }), 'briefs/archive/b.md': goodBrief({ status: 'archived', id: '"12"' }) }, declared);
     await engine.load();
     await expect(engine.create({ title: 'T', id: 'B-1', date: '2026-12-13' })).rejects.toThrow(
-      new EngineError('exists', 'the id "B-1" is "B-1-x", briefs/a.md\'s id, cut before a hyphen: a branch named for "B-1-x" would name both; pass another id with --id'),
+      new EngineError('exists', 'the id "B-1" is "B-1-x", briefs/a.md\'s id, cut before a hyphen: a branch named for "B-1-x" would name that brief to spec-harness; pass another id with --id'),
     );
     await expect(engine.create({ title: 'T', id: '012-y', date: '2026-12-13' })).rejects.toThrow(
-      new EngineError('exists', 'the id "012-y" cut before a hyphen is "12", briefs/archive/b.md\'s id: a branch named for "012-y" would name both; pass another id with --id'),
+      new EngineError('exists', 'the id "012-y" cut before a hyphen is "12", briefs/archive/b.md\'s id: a branch named for "012-y" would name that brief to spec-harness; pass another id with --id'),
     );
     // Nothing was written, and an id that is neither is taken as it was.
     expect(engine.corpus.briefs.map((b) => b.id)).toEqual(['B-1-x', '12']);
     expect(await engine.create({ title: 'T', id: 'B-1x', date: '2026-12-13' })).toMatchObject({ file: 'briefs/t.md', id: 'B-1x' });
+  });
+
+  it('refuses an id a branch is read from as another, cut where its letters, digits and hyphens end', async () => {
+    // The repro of brief#118's review: rotate_first.md is brief rotate, and a
+    // branch named for rotate.v2 is read by spec-harness as rotate.
+    const engine = memoryEngine({ 'briefs/rotate_first.md': goodBrief() }, resolveConfig({ files: '*.md' }));
+    await engine.load();
+    await expect(engine.create({ title: 'T', id: 'rotate.v2', date: '2026-12-13' })).rejects.toThrow(
+      new EngineError('exists', 'the id "rotate.v2" cut before "." is "rotate", briefs/rotate_first.md\'s id: a branch named for "rotate.v2" would name that brief to spec-harness; pass another id with --id'),
+    );
+    expect(engine.corpus.briefs.map((b) => b.file)).toEqual(['briefs/rotate_first.md']);
+    // A run that goes on past the other's id is another id.
+    expect(await engine.create({ title: 'T', id: 'rotatev2', date: '2026-12-13' })).toMatchObject({ file: 'briefs/rotatev2_t.md', id: 'rotatev2' });
   });
 
   it('writes no brief the configuration would not read, and says which key leaves it out', async () => {
@@ -488,7 +501,7 @@ describe('an engine over memory', () => {
     const engine = memoryEngine({ 'briefs/rotate-tokens.md': goodBrief() }, slugs());
     await engine.load();
     await expect(engine.create({ title: 'Rotate tokens fast', date: '2026-12-13' })).rejects.toThrow(
-      new EngineError('exists', 'the id "rotate-tokens-fast" cut before a hyphen is "rotate-tokens", briefs/rotate-tokens.md\'s id: a branch named for "rotate-tokens-fast" would name both; pass another id with --id'),
+      new EngineError('exists', 'the id "rotate-tokens-fast" cut before a hyphen is "rotate-tokens", briefs/rotate-tokens.md\'s id: a branch named for "rotate-tokens-fast" would name that brief to spec-harness; pass another id with --id'),
     );
     await expect(engine.create({ title: 'Rotate tokens', date: '2026-12-13' })).rejects.toThrow(new EngineError('exists', 'the id "rotate-tokens" is taken'));
     expect(await engine.create({ title: 'Rotate keys', date: '2026-12-13' })).toMatchObject({ id: 'rotate-keys' });
@@ -506,13 +519,32 @@ describe('an engine over memory', () => {
     );
     await expect(engine.create({ title: 'T', id: `${word}-b`, date: '2026-12-13' })).rejects.toThrow(new EngineError('exists', `the id "${cut(word)}" is taken`));
     await expect(engine.create({ title: 'T', id: `${word}-b-c`, date: '2026-12-13' })).rejects.toThrow(
-      new EngineError('exists', `the id "${cut(word)}" cut before a hyphen is "${cut(word)}", briefs/${word}-b.md's id: a branch named for "${cut(word)}" would name both; pass another id with --id`),
+      new EngineError('exists', `the id "${cut(word)}" cut before a hyphen is "${cut(word)}", briefs/${word}-b.md's id: a branch named for "${cut(word)}" would name that brief to spec-harness; pass another id with --id`),
     );
     const numbered = memoryEngine({});
     await numbered.load();
     await expect(numbered.create({ title: 'T', id: `${word} b`, date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${cut(word)}" cannot be an id: no whitespace, slashes or "_"`));
     // An id of 80 characters is shown whole.
     await expect(engine.create({ title: 'T', id: 'b'.repeat(80), date: '2026-12-13' })).rejects.toThrow(new EngineError('invalid', `"${'b'.repeat(80)}" is no slug (a single word): ${rule}`));
+  });
+
+  it('shows a path whose name holds a long --id cut, its directory whole, in each refusal that names it', async () => {
+    const cut = (text: string): string => `${text.slice(0, 80)}${String.fromCharCode(0x2026)}`;
+    // A letter first: the default "[0-9]*.md" reads no such name, so a file
+    // there is no brief, and the id is not taken.
+    const huge = `x${'1'.repeat(1_000_000)}`;
+    const name = `${huge}_t.md`;
+    const there = memoryEngine({ [`briefs/${name}`]: 'not a brief' });
+    await there.load();
+    const exists = there.create({ title: 'T', id: huge, date: '2026-12-13' });
+    await expect(exists).rejects.toThrow(new EngineError('exists', `briefs/${cut(name)} already exists`));
+    const unread = memoryEngine({});
+    await unread.load();
+    const leftOut = unread.create({ title: 'T', id: huge, date: '2026-12-13' });
+    await expect(leftOut).rejects.toThrow(
+      new EngineError('invalid', `briefs/${cut(name)} would be no brief: "files" is "[0-9]*.md", which the name does not match; set it to a pattern that matches it, such as "*.md"`),
+    );
+    for (const refused of [exists, leftOut]) expect(await refused.then(String, String)).toMatch(/^EngineError: briefs\/.{1,280}$/);
   });
 
   it('writes no slug brief where the files pattern reads none, as the default does not', async () => {

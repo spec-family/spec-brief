@@ -658,8 +658,8 @@ export class BriefEngine {
     const clash = idPrefixes<{ readonly id: string | null; readonly file: string | null }>([...this.corpus.briefs, mine]).get(mine)?.[0];
     if (clash !== undefined) {
       // The other is a brief, paired by its id, so it has an id and a file.
-      const { message, whole } = idPrefixProblem(id, { id: clash.other.id!, file: clash.other.file! }, clash.otherIsCut);
-      throw new EngineError('exists', `${message}: a branch named for "${whole}" would name both; pass another id with --id`);
+      const { message, whole } = idPrefixProblem(id, { id: clash.other.id!, file: clash.other.file! }, clash);
+      throw new EngineError('exists', `${message}: a branch named for "${whole}" would name that brief to spec-harness; pass another id with --id`);
     }
     if (options.type !== undefined && typeSections(this.config, options.type) === undefined) {
       const names = Object.keys(this.config.types);
@@ -696,11 +696,14 @@ export class BriefEngine {
     const dir = normalisePath(this.config.briefs);
     const name = fileNameFor(this.config, id, title);
     const file = `${dir}/${name}`;
-    if (await this.fs.exists(file)) throw new EngineError('exists', `${file} already exists`);
+    // The name holds the whole --id, and the title made a slug: a refusal
+    // shows it as it shows an id, with the directory whole.
+    const said = `${dir}/${shown(name)}`;
+    if (await this.fs.exists(file)) throw new EngineError('exists', `${said} already exists`);
     // Written where no command reads it, a brief would be lost without a
     // word: the default "[0-9]*.md" matches no slug's name.
     const leftOut = briefNames(this.config)(name);
-    if (leftOut !== null) throw new EngineError('invalid', `${file} would be no brief: ${leftOut}`);
+    if (leftOut !== null) throw new EngineError('invalid', `${said} would be no brief: ${leftOut}`);
     await this.fs.write(file, content);
     await this.load();
     return { file, content, id, idFrom };

@@ -52,7 +52,7 @@ A section's `hint` says what the section must answer, so a tool helping to write
 
 - **`files` must match a slug's name.** The default, `[0-9]*.md`, matches only a name that opens with a digit; `new` writes no brief the configuration would not read, and says which key leaves it out.
 - **The separator is one no slug holds.** An id is read from a file name up to its first `separator`, so under `-` the file `rotate-tokens.md` would be the brief `rotate`. With `source: "filename"`, a slug style whose `separator` holds a letter a-z, a digit or a hyphen is refused, exit 2, and the message names the character. The default, `_`, is one no slug holds.
-- **Numbered briefs stay valid.** A repository that moves to slugs keeps its `012` briefs, live and archived; only what `new` makes changes. Under either style, [`id-prefix`](rules.md) reports two ids one of which is the other cut before a hyphen, `rotate` and `rotate-tokens`: a branch named for the longer names both, and spec-harness refuses it.
+- **Numbered briefs stay valid.** A repository that moves to slugs keeps its `012` briefs, live and archived; only what `new` makes changes. Under either style, [`id-prefix`](rules.md) reports two ids one of which is the other cut inside the run of letters, digits and hyphens it opens with, before a hyphen, `rotate` and `rotate-tokens`, or where the run ends, `rotate` and `rotate.v2`: a branch named for the longer names the shorter to spec-harness.
 
 The decision and the options weighed are in [the record](https://github.com/spec-family/spec-brief/blob/main/docs/records/2026-12-13-a-brief-id-can-be-a-slug.md).
 

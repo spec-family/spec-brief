@@ -65,7 +65,7 @@ export interface Rule extends RuleInfo {
 export interface SharedAnalysis {
   readonly cycles: readonly (readonly Brief[])[];
   readonly duplicates: ReadonlyMap<string, readonly Brief[]>;
-  /** Each brief whose id is another's cut before a hyphen, or is cut to one, with those others. */
+  /** Each brief whose id is another's cut where a branch's id can end, or is cut to one, with those others. */
   readonly prefixes: ReadonlyMap<Brief, readonly IdPrefix<Brief>[]>;
 }
 
@@ -75,15 +75,22 @@ export function analyse(corpus: Corpus): SharedAnalysis {
 
 /**
  * What `id-prefix` says of an id beside another's, and `new` of an id it
- * refuses for it: which is the cut, and the whole id, which a branch is
- * named for and which names both. Each id is shown as `shown` cuts it: one
- * declared in front matter has no bound.
+ * refuses for it: which is the cut, the character the longer is cut before,
+ * and the whole id, which a branch is named for and which names the other.
+ * Each id is shown as `shown` cuts it: one declared in front matter has
+ * no bound. A character other than a hyphen is quoted as JSON quotes it, so
+ * that a quote or a tab cannot pass for the message's own.
  */
-export function idPrefixProblem(id: string, other: { readonly id: string; readonly file: string }, otherIsCut: boolean): { readonly message: string; readonly whole: string } {
+export function idPrefixProblem(
+  id: string,
+  other: { readonly id: string; readonly file: string },
+  cut: { readonly otherIsCut: boolean; readonly before: string },
+): { readonly message: string; readonly whole: string; readonly before: string } {
   const [mine, theirs] = [shown(id), shown(other.id)];
-  return otherIsCut
-    ? { message: `the id "${mine}" cut before a hyphen is "${theirs}", ${other.file}'s id`, whole: mine }
-    : { message: `the id "${mine}" is "${theirs}", ${other.file}'s id, cut before a hyphen`, whole: theirs };
+  const before = cut.before === '-' ? 'a hyphen' : JSON.stringify(cut.before);
+  return cut.otherIsCut
+    ? { message: `the id "${mine}" cut before ${before} is "${theirs}", ${other.file}'s id`, whole: mine, before }
+    : { message: `the id "${mine}" is "${theirs}", ${other.file}'s id, cut before ${before}`, whole: theirs, before };
 }
 
 const at = (line0: number): number => line0 + 1;
@@ -516,18 +523,18 @@ export const RULES: readonly Rule[] = [
   {
     id: 'id-prefix',
     severity: 'error',
-    description: 'No brief id is another cut before a hyphen, live or archived: a branch named for "rotate-tokens" names "rotate" too.',
+    description: 'No brief id is another cut where spec-harness ends an id it reads from a branch, live or archived: a branch named for "rotate-tokens" or "rotate.v2" names "rotate" too.',
     // Reported on both briefs: neither id is the newer by its shape, since a
     // slug holds no number to say which came first.
     check: ({ brief, shared }) =>
-      (shared.prefixes.get(brief) ?? []).map(({ other, otherIsCut }) => {
+      (shared.prefixes.get(brief) ?? []).map((cut) => {
         // A brief is paired by its id, so both have one.
-        const { message, whole } = idPrefixProblem(brief.id!, { id: other.id!, file: other.file }, otherIsCut);
+        const { message, whole, before } = idPrefixProblem(brief.id!, { id: cut.other.id!, file: cut.other.file }, cut);
         return {
           line: 1,
           message,
-          hint: `a branch named for "${whole}" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen`,
-          subject: other.file,
+          hint: `a branch named for "${whole}" names the other brief to spec-harness, beside its own or in its place; give one of the two an id that is not the other cut before ${before}`,
+          subject: cut.other.file,
         };
       }),
   },

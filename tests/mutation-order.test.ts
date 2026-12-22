@@ -193,12 +193,14 @@ describe("the order a mutant's test files run in", () => {
    * runs of both files narrowed by a test name pattern, each after clearing
    * the files of the run before. Of each run, the order vitest ran the two
    * files in, as the sequencer it resolved gave that order inside the run,
-   * and whether vitest's cache had `long` failed after it. `worker` names the
+   * what vitest's cache held for each file as the order read it, whether it
+   * failed or `null` for nothing, and whether the cache had `long` failed
+   * after the run. `worker` names the
    * process as Stryker names its workers; `others` is a record another worker
    * writes to the shared file after the run of that index, by the files'
    * names.
    */
-  type Run = { order: string[]; failed: boolean };
+  type Run = { order: string[]; cached: Record<string, boolean | null>; failed: boolean };
   type Others = { after: number; record: Record<string, boolean> };
   function asStrykerRuns(config: string, work: string, patterns: readonly string[], { worker, others }: { worker?: string; others?: Others } = {}): Run[] {
     const script = `
@@ -212,8 +214,10 @@ describe("the order a mutant's test files run in", () => {
       });
       const name = (file) => file.moduleId.slice(file.moduleId.lastIndexOf('/') + 1, -'.test.ts'.length);
       const orders = [];
+      const cached = [];
       const { sort } = ctx.config.sequence.sequencer.prototype;
       ctx.config.sequence.sequencer.prototype.sort = async function (files) {
+        cached.push(Object.fromEntries(files.map((file) => [name(file), ctx.cache.getTestSpecificationResult(file)?.failed ?? null])));
         const sorted = await sort.call(this, files);
         orders.push(sorted.map(name));
         return sorted;
@@ -227,7 +231,7 @@ describe("the order a mutant's test files run in", () => {
         ctx.state.filesMap.clear();
         for (const project of ctx.projects) project.config.testNamePattern = new RegExp(pattern);
         await ctx.start(files);
-        results.push({ order: orders.at(-1), failed: ctx.cache.getTestSpecificationResult(long).failed });
+        results.push({ order: orders.at(-1), cached: cached.at(-1), failed: ctx.cache.getTestSpecificationResult(long).failed });
         if (others?.after === index) {
           const record = Object.fromEntries(Object.entries(others.record).map(([file, failed]) => [id(file), failed]));
           writeFileSync(${JSON.stringify(join(work, '.vitest-order-record.json'))}, JSON.stringify(record));
@@ -302,8 +306,18 @@ describe("the order a mutant's test files run in", () => {
       expect(held(work)).toEqual({ short: false, long: true });
 
       // A worker started in its place begins with `long` failed, as the
-      // first left it, and as vitest 4's cache file had it.
-      expect(orders(asStrykerRuns(config, work, ['holds$'], { worker: '2' }))).toEqual([['long', 'short']]);
+      // first left it, and as vitest 4's cache file had it. Its order runs
+      // `short` first where either of two reads it makes as it starts found
+      // nothing, each of a file a process before it wrote, and each without a
+      // word: vitest's of its cache, which leaves both files untimed, and the
+      // order's of the record. A Windows runner ran it so once, in brief#116;
+      // 61 runs of it on a Windows workstation did not (2026-12-22). So the
+      // cache the order read is held first: where it holds both and the
+      // record above was whole, an order that still differs is the worker's
+      // read of the record.
+      const started = asStrykerRuns(config, work, ['holds$'], { worker: '2' });
+      expect(started.map(({ cached }) => cached)).toEqual([{ short: false, long: true }]);
+      expect(orders(started)).toEqual([['long', 'short']]);
       expect(held(work)).toEqual({ short: false, long: false });
     },
   );
@@ -318,6 +332,12 @@ describe("the order a mutant's test files run in", () => {
     // vitest 5's cache again, a file failed in every worker once it failed in
     // one (spec-core's ADR-0008, amended 2026-11-12).
     const runs = asStrykerRuns(config, work, ['holds$', 'holds$'], { worker: '2', others: { after: 0, record: { short: false, long: true } } });
+    // The cache keeps `long` failed through both, as it keeps a failure from
+    // a narrowed run, so neither order is the cache's.
+    expect(runs.map(({ cached }) => cached)).toEqual([
+      { short: false, long: true },
+      { short: false, long: true },
+    ]);
     expect(orders(runs)).toEqual([
       ['long', 'short'],
       ['short', 'long'],

@@ -22,7 +22,7 @@ A slug given with `--id` is not repeated. The file is named by the slug whole, u
 Under either style `new` refuses, and writes nothing for:
 
 - **an id that is taken**, live or archived;
-- **an id that is another's cut before a hyphen, or that another is cut to**, `rotate-tokens-fast` beside `rotate-tokens`, which [`id-prefix`](rules.md) would report;
+- **an id that is another's cut, or that another is cut to**, the cut taken only inside the run of letters, digits and hyphens the longer opens with, before a hyphen or where the run ends: `rotate-tokens-fast` or `rotate-tokens.v2` beside `rotate-tokens`, which [`id-prefix`](rules.md) would report;
 - **a brief the configuration would not read**: a name `files` does not match, or one an `exclude` pattern does, each named;
 - **a `--date` that is no day of the calendar written `YYYY-MM-DD`**, its year from 1000 on, as spec-core reads the date of a record's name.
 

@@ -371,8 +371,9 @@ describe('ids', () => {
 
 describe('ids one another cut before a hyphen', () => {
   const slugs = (): ReturnType<typeof config> => config({ files: '*.md', id: { style: 'slug' } });
-  const hint = (whole: string): string =>
-    `a branch named for "${whole}" names both briefs, and spec-harness refuses it; give one of the two an id that is not the other cut before a hyphen`;
+  const hintAt = (whole: string, before: string): string =>
+    `a branch named for "${whole}" names the other brief to spec-harness, beside its own or in its place; give one of the two an id that is not the other cut before ${before}`;
+  const hint = (whole: string): string => hintAt(whole, 'a hyphen');
 
   it('reports a pair on both briefs, each naming the other: neither slug is the newer', async () => {
     const found = await findings({ 'briefs/rotate.md': goodBrief(), 'briefs/rotate-tokens.md': goodBrief() }, slugs());
@@ -407,6 +408,20 @@ describe('ids one another cut before a hyphen', () => {
     expect(found.map((f) => [f.rule, f.file, f.message])).toEqual([
       ['id-prefix', 'briefs/a.md', 'the id "012" is "12-x", briefs/b.md\'s id, cut before a hyphen'],
       ['id-prefix', 'briefs/b.md', 'the id "12-x" cut before a hyphen is "012", briefs/a.md\'s id'],
+    ]);
+  });
+
+  it('reports an id cut where the letters, digits and hyphens a branch is read by end, naming the character as JSON quotes it', async () => {
+    const declared = config({ files: '*.md', id: { source: 'frontmatter' } });
+    const found = await findings(
+      { 'briefs/a.md': goodBrief({ id: 'rotate' }), 'briefs/b.md': goodBrief({ id: 'rotate.v2' }), 'briefs/c.md': goodBrief({ id: "'x\"y'" }), 'briefs/d.md': goodBrief({ id: 'x' }) },
+      declared,
+    );
+    expect(found.filter((f) => f.rule === 'id-prefix').map((f) => [f.file, f.message, f.hint])).toEqual([
+      ['briefs/a.md', 'the id "rotate" is "rotate.v2", briefs/b.md\'s id, cut before "."', hintAt('rotate.v2', '"."')],
+      ['briefs/b.md', 'the id "rotate.v2" cut before "." is "rotate", briefs/a.md\'s id', hintAt('rotate.v2', '"."')],
+      ['briefs/c.md', 'the id "x"y" cut before "\\"" is "x", briefs/d.md\'s id', hintAt('x"y', '"\\""')],
+      ['briefs/d.md', 'the id "x" is "x"y", briefs/c.md\'s id, cut before "\\""', hintAt('x"y', '"\\""')],
     ]);
   });
 
