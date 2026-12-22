@@ -15,19 +15,26 @@ what a run reports.
 
 ### Changed
 
-- **`id-prefix` also cuts an id where spec-harness ends the id it reads
-  from a branch.** spec-harness reads a branch's id only as far as the
-  letters, digits and hyphens its name opens with, so a branch named for
-  `rotate.v2` or `rotate_v2` is read as `rotate`, and was taken for that
-  brief without a word. Two such ids are now reported, on both briefs, and
+- **`id-prefix` cuts an id where spec-harness ends the id it reads from a
+  branch, and nowhere else.** spec-harness, 0.28.0 and 0.29.0 alike, reads
+  a branch's id only as far as the letters, digits and hyphens its name
+  opens with, so a branch named for `rotate.v2` or `rotate_v2` is read as
+  `rotate`, and was taken for that brief without a word. Two such ids are now reported, on both briefs, and
   `new` refuses one; the message names the character the longer id is cut
   before, `cut before "."`, where it said `cut before a hyphen` alone. Its
   hint and `new`'s refusal say the branch names the other brief to
   spec-harness, beside its own or in its place: where the longer holds a
-  character spec-harness stops at, it is never read whole. An existing pair
-  now fails `lint`.
+  character spec-harness stops at, it is never read whole. Only an id
+  written by hand or passed to `new --id` can hold one; a numbered id, or
+  one `new` makes from a title, cannot. Such a pair now fails `lint`, and
+  `archive` refuses either brief. A pair cut before a hyphen past that run,
+  `rotate.v2` and `rotate.v2-x`, is no longer reported, nor refused by
+  `new`, since spec-harness reads neither id whole.
   Upgrading: give one of the pair another id, or set
-  `"rules": { "id-prefix": "off" }` in `.spec-brief.json`.
+  `"rules": { "id-prefix": "off" }` in `.spec-brief.json`. A script that
+  matches `names both briefs, and spec-harness refuses it` in the hint, or
+  `would name both` in `new`'s refusal, must match the new text, for the
+  pairs reported before too.
 
 ### Fixed
 
@@ -37,11 +44,13 @@ what a run reports.
   `--depends-on`, and every number of more than 309 digits was the same
   one. An id of digits is now its digits without leading zeros, as
   spec-harness compares them, in time linear in its length.
-  Upgrading: nothing to do.
+  Upgrading: a dependency that named an id of 16 digits or more by a near
+  number now finds none; write the id's own digits.
 - **A refusal of `new` that names the file it would write shows the name
-  cut to 80 characters**, as it shows an id: `already exists` and `would be
-  no brief` printed the whole path, whose name holds the whole `--id`, so a
-  megabyte `--id` gave a megabyte line. The directory is shown whole.
+  cut to 80 characters**, as it shows an id: `would be no brief` printed
+  the whole path, whose name holds the whole `--id`, so a megabyte `--id`
+  gave a megabyte line. `already exists` is cut the same way, and the
+  directory is shown whole.
   Upgrading: nothing to do.
 
 ### Development
