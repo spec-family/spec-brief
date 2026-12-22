@@ -37,10 +37,13 @@ export function buildCorpus(files: readonly SourceFile[], config: Config): Corpu
 /**
  * The form in which ids are compared. Numeric ids compare by value, so a
  * dependency written `34` - which YAML would read as a number anyway - names
- * brief `034`.
+ * brief `034`. The value is the digits without their leading zeros, `0`
+ * where all are zeros, as spec-harness keys them: read as a `Number`, two
+ * ids of 16 digits or more could share a key, and a long one read as
+ * `Infinity`, the key of every other.
  */
 export function idKey(id: string): string {
-  return /^\d+$/.test(id) ? String(Number(id)) : id;
+  return /^\d+$/.test(id) ? id.replace(/^0+/, '') || '0' : id;
 }
 
 /** Briefs an id, a file name or a path names. More than one is an ambiguity the caller reports. */
@@ -75,11 +78,13 @@ export function duplicateIds(corpus: Corpus): Map<string, Brief[]> {
   return new Map([...groups].filter(([, members]) => members.length > 1));
 }
 
-/** Another holder of an id that one id is cut from, or cut to, before a hyphen. */
+/** Another holder of an id that one id is cut from, or cut to, where a branch's id can end. */
 export interface IdPrefix<T> {
   readonly other: T;
   /** Whether the other's id is the cut: `rotate` beside this `rotate-tokens`. */
   readonly otherIsCut: boolean;
+  /** The character the longer id is cut before: `-` in `rotate-tokens`, `.` in `rotate.v2`. */
+  readonly before: string;
 }
 
 /** Adds a value to the list a key holds, in place: copied, a list of n would cost n² to fill. */
@@ -96,10 +101,21 @@ interface IdNode<T> {
 }
 
 /**
- * The holders of ids that are one another cut before a hyphen, `rotate` and
- * `rotate-tokens`, each with every other it pairs with, whichever is the
- * shorter. A branch named for the longer, `brief/rotate-tokens`, names the
- * shorter as well, and spec-harness refuses a branch that names two briefs
+ * The run spec-harness reads a branch's id from: a letter or a digit, then
+ * letters, digits and hyphens (spec-harness branch.ts, `idsAt`). Whatever
+ * character ends it, `_`, `.`, `/` or any other, ends the id.
+ */
+const BRANCH_RUN = /^[A-Za-z0-9][A-Za-z0-9-]*/;
+
+/**
+ * The holders of ids that are one another cut where a branch's id can end,
+ * `rotate` and `rotate-tokens`, or `rotate` and `rotate.v2`, each with every
+ * other it pairs with, whichever is the shorter. spec-harness reads from a
+ * branch named for the longer, `brief/rotate-tokens`, the run of letters,
+ * digits and hyphens its name opens with, and offers that run cut before
+ * each of its hyphens and the run whole: the shorter is one of them, and
+ * spec-harness refuses a branch that names two briefs, or takes the shorter
+ * where the longer is no id it reads
  * (docs/records/2026-12-13-a-brief-id-can-be-a-slug.md). The ids compare as
  * `idKey` and spec-harness compare them: `12-x` cut is `012`.
  *
@@ -123,24 +139,37 @@ export function idPrefixes<T extends { readonly id: string | null }>(holders: re
     append(byKey, idKey(holder.id), holder);
   }
   const found = new Map<T, IdPrefix<T>[]>();
-  const pair = (cut: T, whole: T): void => {
-    append(found, cut, { other: whole, otherIsCut: false });
-    append(found, whole, { other: cut, otherIsCut: true });
+  const pair = (cut: T, whole: T, before: number): void => {
+    const character = String.fromCodePoint(before);
+    append(found, cut, { other: whole, otherIsCut: false, before: character });
+    append(found, whole, { other: cut, otherIsCut: true, before: character });
   };
   for (const whole of holders) {
     if (whole.id === null) continue;
-    const words = whole.id.split('-');
+    const run = BRANCH_RUN.exec(whole.id)?.[0];
+    // An id that opens with no letter or digit is read from no branch.
+    if (run === undefined) continue;
+    const words = run.split('-');
     let at = root;
-    // Each cut ends before a hyphen: the words up to each but the last. The
-    // whole id was put in the trie, so its path is there.
-    for (const word of words.slice(0, -1)) {
-      at = at.next.get(word)!;
-      for (const cut of at.ends) pair(cut, whole);
+    let end = 0;
+    // A cut ends before each hyphen of the run and where the run ends. The
+    // run's last word is cut from a word of the whole, so its path can end
+    // before it, and then no longer cut is there either.
+    for (const word of words) {
+      const next = at.next.get(word);
+      if (next === undefined) break;
+      at = next;
+      end += word.length;
+      // Nothing after the run: it is the whole id, which duplicate-id answers for.
+      const before = whole.id.codePointAt(end);
+      if (before !== undefined) for (const cut of at.ends) pair(cut, whole, before);
+      end += 1;
     }
     // The first word is compared by value too, as `idKey` compares a
     // number; spelt alike, the two were paired above.
     const first = words[0]!;
-    if (words.length > 1) for (const cut of byKey.get(idKey(first)) ?? []) if (cut.id !== first) pair(cut, whole);
+    const after = whole.id.codePointAt(first.length);
+    if (after !== undefined) for (const cut of byKey.get(idKey(first)) ?? []) if (cut.id !== first) pair(cut, whole, after);
   }
   return found;
 }

@@ -11,6 +11,48 @@ release that can turn a run red. This is the family's policy, recorded in
 releases up to 0.2.7 came before it, and several of their patches changed
 what a run reports.
 
+## Unreleased
+
+### Changed
+
+- **`id-prefix` also cuts an id where spec-harness ends the id it reads
+  from a branch.** spec-harness reads a branch's id only as far as the
+  letters, digits and hyphens its name opens with, so a branch named for
+  `rotate.v2` or `rotate_v2` is read as `rotate`, and was taken for that
+  brief without a word. Two such ids are now reported, on both briefs, and
+  `new` refuses one; the message names the character the longer id is cut
+  before, `cut before "."`, where it said `cut before a hyphen` alone. Its
+  hint and `new`'s refusal say the branch names the other brief to
+  spec-harness, beside its own or in its place: where the longer holds a
+  character spec-harness stops at, it is never read whole. An existing pair
+  now fails `lint`.
+  Upgrading: give one of the pair another id, or set
+  `"rules": { "id-prefix": "off" }` in `.spec-brief.json`.
+
+### Fixed
+
+- **Two numeric ids of 16 digits or more are compared by every digit.**
+  Read as a JavaScript number, `9007199254740993` and `9007199254740992`
+  were one id to `duplicate-id`, `id-prefix`, a dependency and
+  `--depends-on`, and every number of more than 309 digits was the same
+  one. An id of digits is now its digits without leading zeros, as
+  spec-harness compares them, in time linear in its length.
+  Upgrading: nothing to do.
+- **A refusal of `new` that names the file it would write shows the name
+  cut to 80 characters**, as it shows an id: `already exists` and `would be
+  no brief` printed the whole path, whose name holds the whole `--id`, so a
+  megabyte `--id` gave a megabyte line. The directory is shown whole.
+  Upgrading: nothing to do.
+
+### Development
+
+- `tests/mutation-order.test.ts` holds what vitest's cache gave the order
+  before it holds the order a worker started with the sandbox's record ran
+  in. A Windows runner once ran `short` first there (brief#116), which
+  either of two reads would give if it found nothing: vitest's of its cache,
+  or the order's of its record, both silent. 61 runs on a Windows
+  workstation did not repeat it; the next failure names which read it was.
+
 ## 0.17.0
 
 A brief can be named by a slug, `rotate-tokens`, where a repository sets

@@ -30,6 +30,21 @@ describe('finding briefs', () => {
     expect(findBriefs(corpus, 'nothing')).toEqual([]);
   });
 
+  it('compares numbers by every digit, however many', () => {
+    // Read as a Number, both are 2^53.
+    expect(idKey('9007199254740993')).not.toBe(idKey('9007199254740992'));
+    expect(idKey('9007199254740993')).toBe('9007199254740993');
+    expect(idKey('007')).toBe(idKey('7'));
+    expect(idKey('0000')).toBe('0');
+    expect(idKey('0')).toBe('0');
+    // Zeros inside a number or at its end count.
+    expect(idKey('00100')).toBe('100');
+    // Read as a Number, this is Infinity, as every longer number is.
+    const long = `1${'0'.repeat(99_999)}`;
+    expect(idKey(`000${long}`)).toBe(long);
+    expect(idKey(long)).not.toBe(idKey(`2${'0'.repeat(99_999)}`));
+  });
+
   it('finds none for a path that leaves the repository', () => {
     expect(findBriefs(named(), '../briefs/034_a.md')).toEqual([]);
   });
@@ -41,7 +56,7 @@ describe('finding briefs', () => {
   });
 });
 
-describe('ids that are one another cut before a hyphen', () => {
+describe('ids that are one another cut where a branch\'s id can end', () => {
   type Held = { readonly id: string | null; readonly name: string };
   const held = (...ids: (string | null)[]): Held[] => ids.map((id, i) => ({ id, name: `h${i}` }));
   /** Each holder's partners as `other` or `other (cut)`, by name, in the order found. */
@@ -60,18 +75,110 @@ describe('ids that are one another cut before a hyphen', () => {
     expect(pairs(held('a--b', 'a-', 'a'))).toEqual({ h2: ['h0', 'h1'], h0: ['h2 (cut)', 'h1 (cut)'], h1: ['h0', 'h2 (cut)'] });
   });
 
-  it('pairs no id cut anywhere but before a hyphen, or with a character changed, and no holder with no id', () => {
+  it('pairs an id with the run of letters, digits and hyphens a branch is read by, cut where it ends, whatever ends it', () => {
+    /** Each holder's partners with the character the longer id is cut before. */
+    const before = (holders: readonly Held[]): Record<string, string[]> =>
+      Object.fromEntries([...idPrefixes(holders)].map(([holder, found]) => [holder.name, found.map((each) => `${each.other.name} ${each.before}`)]));
+    // The repro: a branch named for rotate.v2 is read as rotate.
+    expect(before(held('rotate', 'rotate.v2'))).toEqual({ h0: ['h1 .'], h1: ['h0 .'] });
+    for (const separator of ['_', '.', '/', '+', ' ', '"', '\u00e9', '\u{1F600}']) {
+      expect(before(held('rotate', `rotate${separator}x`)), separator).toEqual({ h0: [`h1 ${separator}`], h1: [`h0 ${separator}`] });
+    }
+    // Every hyphen of the run cuts, and its end: a-b.c is a and a-b cut.
+    expect(before(held('a-b.c', 'a', 'a-b'))).toEqual({ h1: ['h0 -', 'h2 -'], h0: ['h1 -', 'h2 .'], h2: ['h0 .', 'h1 -'] });
+    // A run that ends in a hyphen is offered with it.
+    expect(before(held('a-.c', 'a-', 'a'))).toEqual({ h2: ['h0 -', 'h1 -'], h0: ['h2 -', 'h1 .'], h1: ['h0 .', 'h2 -'] });
+    // A number the run is compared by value, as before a hyphen.
+    expect(before(held('12', '012.x'))).toEqual({ h0: ['h1 .'], h1: ['h0 .'] });
+    expect(before(held('012', '012_x', '12'))).toEqual({ h0: ['h1 _'], h1: ['h0 _', 'h2 _'], h2: ['h1 _'] });
+  });
+
+  it('pairs exactly the ids spec-harness reads from a branch named for another, over every pair of short ids and random sets', () => {
+    // spec-harness's reading of a branch's id (branch.ts, idsAt, 0.29.0) and
+    // its key (idKey), written as it writes them: the run, cut before each of
+    // its hyphens, and whole.
+    const harnessIds = (rest: string): string[] => {
+      const run = /^[A-Za-z0-9][A-Za-z0-9-]*/.exec(rest)?.[0];
+      if (run === undefined) return [];
+      return [...[...run.matchAll(/-/g)].map((hyphen) => run.slice(0, hyphen.index)), run];
+    };
+    const harnessKey = (id: string): string => (/^\d+$/.test(id) ? id.replace(/^0+/, '') || '0' : id);
+    // Each pair as cut, whole and the character the whole is cut before, by
+    // brute force: every other holder whose id a branch named for the whole
+    // carries, other than the whole itself, which duplicate-id answers for.
+    const expected = (holders: readonly Held[]): string[] =>
+      holders
+        .flatMap((whole) =>
+          whole.id === null
+            ? []
+            : harnessIds(whole.id)
+                .filter((read) => read !== whole.id)
+                .flatMap((read) =>
+                  holders
+                    .filter((cut) => cut !== whole && cut.id !== null && harnessKey(cut.id) === harnessKey(read))
+                    .map((cut) => `${cut.name} ${whole.name} ${String.fromCodePoint(whole.id!.codePointAt(read.length)!)}`),
+                ),
+        )
+        .sort();
+    const actual = (holders: readonly Held[]): string[] => {
+      const found = idPrefixes(holders);
+      const cuts = [...found].flatMap(([holder, each]) => each.filter((p) => p.otherIsCut).map((p) => `${p.other.name} ${holder.name} ${p.before}`));
+      // Each pair is listed on the cut too, with the same character.
+      const wholes = [...found].flatMap(([holder, each]) => each.filter((p) => !p.otherIsCut).map((p) => `${holder.name} ${p.other.name} ${p.before}`));
+      expect(wholes.sort()).toEqual([...cuts].sort());
+      return cuts.sort();
+    };
+    const short: string[] = [''];
+    const alphabet = ['a', '0', '-', '.', '_'];
+    for (let length = 0; length < 3; length += 1) for (const id of short.filter((each) => each.length === length)) for (const c of alphabet) short.push(`${id}${c}`);
+    let compared = 0;
+    for (const x of short.slice(1)) {
+      for (const y of short.slice(1)) {
+        const holders = held(x, y);
+        expect(actual(holders), `${x} ${y}`).toEqual(expected(holders));
+        compared += 1;
+      }
+    }
+    expect(compared).toBe(155 * 155);
+    // In 32 bits, so no product loses its low bits to a double's precision;
+    // the high bits, since an LCG's low ones repeat with a short period.
+    let seed = 20261222;
+    const random = (n: number): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return (seed >>> 16) % n;
+    };
+    const wide = ['a', 'A', '0', '-', '.', '_', '+'];
+    let paired = 0;
+    for (let n = 0; n < 2000; n += 1) {
+      const ids = Array.from({ length: 3 + random(3) }, () => Array.from({ length: 1 + random(4) }, () => wide[random(wide.length)]!).join(''));
+      const holders = held(...ids);
+      const want = expected(holders);
+      expect(actual(holders), ids.join(' ')).toEqual(want);
+      paired += want.length;
+    }
+    // The sets hold pairs to find, not only sets with none.
+    expect(paired).toBeGreaterThan(200);
+  });
+
+  it('pairs no id cut anywhere but where a branch\'s id can end, or with a character changed, and no holder with no id', () => {
     for (const ids of [
       ['rotate', 'rotatetokens'],
       ['rotate-tokens', 'rotate-tokens2'],
       ['tokens', 'rotate-tokens'],
-      ['rotate', 'rotate_tokens'],
-      ['rotate', 'rotate.tokens'],
       ['Rotate', 'rotate-tokens'],
       ['rotate', 'Rotate-tokens'],
       ['otate', 'rotate-tokens'],
       ['a-b', 'a-c'],
       ['a', '-a'],
+      // spec-harness reads no id where a name opens with no letter or digit.
+      ['a', '_a'],
+      // The run a branch is read by ends at the first character outside it, so
+      // nothing past that is cut again: rotate.v2-x is read as rotate alone.
+      ['rotate.v2', 'rotate.v2-x'],
+      ['rotate_a', 'rotate_b'],
+      ['rotate', 'rotatex.v2'],
+      ['Rotate', 'rotate.v2'],
+      ['12', 'x.012'],
       [null, 'a-b'],
       ['a-b', null],
       ['a-b', 'a-b'],
