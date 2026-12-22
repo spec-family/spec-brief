@@ -1640,3 +1640,15 @@ their line. 4 of the kills were on a test's own time limit, unconfirmed.
 Against `mutation-baseline.json`, at 53 entries, no mutant is new and none
 is gone, so the run passes. 0.16.0's full run of 1a72572 read 99.36% over
 8,622.
+
+## Amended 2026-12-22: the full run 0.18.0 ships on
+
+For 0.18.0, whose `id-prefix` cuts an id where spec-harness ends one and
+whose numeric ids compare by every digit, the full run of 020eb79 (run
+50965459968) read 99.40% over 8,825: 8,744 killed, 28 Timeouts of the hit
+counter, 50 survived and 3 without coverage, with no Timeout of the clock
+for the pass to rerun and none in error; 6 more are ignored by a comment
+beside their line. 5 of the kills were on a test's own time limit,
+unconfirmed. Against `mutation-baseline.json`, at 53 entries, no mutant is
+new and none is gone, so the run passes. 0.17.0's full run of 621d2cd read
+99.40% over 8,799.
