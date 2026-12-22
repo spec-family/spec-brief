@@ -11,24 +11,32 @@ release that can turn a run red. This is the family's policy, recorded in
 releases up to 0.2.7 came before it, and several of their patches changed
 what a run reports.
 
-## Unreleased
+## 0.18.0
+
+`id-prefix` cuts an id where spec-harness ends the id it reads from a
+branch, so `rotate` beside `rotate.v2` or `rotate_v2` now fails `lint`, and
+`new` and `archive` refuse it. Numeric ids of 16 digits or more compare by
+every digit, and a refusal of `new` cuts a long file name. Each entry says
+how to upgrade.
 
 ### Changed
 
-- **`id-prefix` cuts an id where spec-harness ends the id it reads from a
-  branch, and nowhere else.** spec-harness, 0.28.0 and 0.29.0 alike, reads
-  a branch's id only as far as the letters, digits and hyphens its name
-  opens with, so a branch named for `rotate.v2` or `rotate_v2` is read as
-  `rotate`, and was taken for that brief without a word. Two such ids are now reported, on both briefs, and
-  `new` refuses one; the message names the character the longer id is cut
-  before, `cut before "."`, where it said `cut before a hyphen` alone. Its
-  hint and `new`'s refusal say the branch names the other brief to
+- **`id-prefix` cuts an id where spec-harness ends the id it reads from
+  a branch, and nowhere else.** spec-harness, 0.28.0 and 0.29.0 alike,
+  reads a branch's id only as far as the letters, digits and hyphens its
+  name opens with, so a branch named for `rotate.v2` or `rotate_v2` is
+  read as `rotate`, and was taken for that brief without a word. Two
+  such ids are now reported, on both briefs, and `new` refuses one; the
+  message names the character the longer id is cut before,
+  `cut before "."`, where it said `cut before a hyphen` alone. Its hint
+  and `new`'s refusal say the branch names the other brief to
   spec-harness, beside its own or in its place: where the longer holds a
   character spec-harness stops at, it is never read whole. Only an id
-  written by hand or passed to `new --id` can hold one; a numbered id, or
-  one `new` makes from a title, cannot. Such a pair now fails `lint`, and
-  `archive` refuses either brief. A pair cut before a hyphen past that run,
-  `rotate.v2` and `rotate.v2-x`, is no longer reported, nor refused by
+  written by hand or passed to `new --id` can hold one; a numbered id,
+  or one `new` makes from a title, cannot. Such a pair now fails `lint`,
+  and `archive` refuses either brief. A pair cut before a hyphen past
+  that run, `rotate.v2` and `rotate.v2-x`, or `über` and `über-x`, whose
+  first letter already ends it, is no longer reported, nor refused by
   `new`, since spec-harness reads neither id whole.
   Upgrading: give one of the pair another id, or set
   `"rules": { "id-prefix": "off" }` in `.spec-brief.json`. A script that
@@ -55,6 +63,8 @@ what a run reports.
 
 ### Development
 
+- The vendored spec-core is at e512206. One comment in `records/vector.ts`
+  changed, and no code.
 - `tests/mutation-order.test.ts` holds what vitest's cache gave the order
   before it holds the order a worker started with the sandbox's record ran
   in. A Windows runner once ran `short` first there (brief#116), which
