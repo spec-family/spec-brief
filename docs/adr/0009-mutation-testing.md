@@ -354,7 +354,7 @@ bump made by hand fails `npm test` before it reaches main. Minors and
 patches of 4 still come, and a security update is not held back.
 
 The hold is the family's and is lifted in spec-core first, by the steps in
-[its ADR-0008](https://github.com/spec-family/spec-core/blob/main/docs/adr/0008-toolchain.md)
+[its ADR-0008](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0008-toolchain.md)
 (amended 2026-10-07), which also records what vitest 4 still receives while
 it is held. When the bump comes here, its pull request measures nothing:
 dispatch `mutation.yml` on the branch with `full` ticked, and hold both
@@ -1359,7 +1359,7 @@ vitest runner joins a test's name with ` > ` where it finds vitest 5 or
 later, which is what #6210 asked for. Dependabot brought both packages to
 10.1.1 here on 2026-11-08, and spec-core took vitest 5 on them the same
 day, its sweep reading as main's (its pull request 57,
-[ADR-0008](https://github.com/spec-family/spec-core/blob/main/docs/adr/0008-toolchain.md)
+[ADR-0008](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0008-toolchain.md)
 amended 2026-11-08). This is step 4 of that ADR's "Lifting it" here:
 `vitest` and `@vitest/coverage-v8` to 5.0.5, the version spec-core runs,
 and both Stryker packages asked for at `^10.1.1`, the first runner that
@@ -1494,9 +1494,9 @@ that timed out began with none, where on vitest 4 it read the cache file
 every worker rewrote after each run. Static mutants run last, after the
 timeouts, so mostly on such workers. spec-core found it in an experiment
 and took the fix first (its
-[ADR-0007](https://github.com/spec-family/spec-core/blob/main/docs/adr/0007-verification.md),
+[ADR-0007](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0007-verification.md),
 the entry of 2026-11-12, and
-[ADR-0008](https://github.com/spec-family/spec-core/blob/main/docs/adr/0008-toolchain.md),
+[ADR-0008](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0008-toolchain.md),
 amended 2026-11-12): its static mutants' tests before their kills came to
 23,734 to 29,259 in main's seven sweeps with the record in memory alone,
 against 11,731 to 17,936 on vitest 4, and with the record shared 17,664 in
@@ -1541,7 +1541,7 @@ and the core sweep's 7 may be 6.5 to 7.5, 90.8 to 104.8.
 
 The two sweeps, their `break` and the comparison with main's report are
 gone. spec-brief runs the family's gate, which spec-core's
-[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md)
+[ADR-0010](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0010-the-family-mutation-gate.md)
 records for the five repositories, the model unbound-logic/logic-spec runs
 with the same Stryker.
 
@@ -1609,7 +1609,7 @@ sweep to give a second figure for.
 ## Amended 2026-12-12: a stop on time alone is rerun before it counts
 
 spec-core's
-[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md)
+[ADR-0010](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0010-the-family-mutation-gate.md)
 (2026-12-12) takes dev-method 1.8.0's rule. A mutant that a full run or a
 pull request's gate ends on Stryker's clock is no verdict yet. Each shard
 reruns it alone, in the same instrumented code, with every limit four

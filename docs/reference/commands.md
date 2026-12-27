@@ -70,7 +70,7 @@ Live briefs with their status, in the word the brief writes (`封存` where the 
 - **`line`** is 1-based.
 - The rules are asked whatever the configuration sets them to: one turned `off` says nothing in `lint` and still reports here. Nothing else in the row changes meaning: an unreadable list is still `[]`, an unreadable status `null`, and `ready` is what it was.
 
-**What the answer was read from.** `--format json` names, under `inputs`, every input of its answer, so that a tool that asks for the same answer again, as spec-harness does before each write it checks, can give the one it kept while every input reads as listed, without starting spec-brief ([the family contract](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md), amended 2026-10-19):
+**What the answer was read from.** `--format json` names, under `inputs`, every input of its answer, so that a tool that asks for the same answer again, as spec-harness does before each write it checks, can give the one it kept while every input reads as listed, without starting spec-brief ([spec-core's kept-answers-list-inputs](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-output.md#kept-answers-list-inputs)):
 
 ```json
 "inputs": {

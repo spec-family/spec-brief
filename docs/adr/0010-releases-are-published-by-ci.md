@@ -169,7 +169,7 @@ started when they had passed. The first rehearsal after it shows the rest.
 *Amended 2026-12-06.* `sweep` runs every mutant of the tagged commit, through
 `mutation.yml` and spec-core's workflow, and passes when no undetected mutant
 is missing from `mutation-baseline.json` (spec-core's
-[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[ADR-0010](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0010-the-family-mutation-gate.md);
 [ADR-0009](0009-mutation-testing.md), amended 2026-12-06). A new one is
 killed, explained beside its line or recorded, in a pull request before the
 tag. The job names `contents: read` alone: nothing in the run fetches
@@ -195,7 +195,7 @@ queue of macOS runners.
 published from the repository `spec-family/spec-brief`: that day the family
 moved to a GitHub organization and an npm scope of its own, and its versions
 go on under the new names (spec-core's
-[ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md#names),
+[ADR-0005](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md#names),
 amended 2026-10-26). 0.1.0 to 0.11.0 were published as
 `@descent-vtt/spec-brief` from `DescentVTT/spec-brief`, and keep that name
 on the registry. The new package is set up on npmjs.com as the first of the

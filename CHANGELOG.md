@@ -3,14 +3,15 @@
 Notable changes, newest first. Before 1.0, a minor release (0.2 to 0.3)
 carries anything that can turn a passing run red or change what a script
 reads - a finding not reported before, a changed exit code, input refused
-that was accepted, a flag, key or JSON field removed or renamed after a
-release of warning - and new features; a patch release carries only fixes
-that report less, crashes, speed and documentation, so `^0.3.0` takes no
-release that can turn a run red. A security fix is the exception: it goes out
-as a patch of the latest minor even where a run that passed then fails, and
-its entry ends with an `Upgrading:` line that says what can now fail. This is
-the family's policy, recorded in
-[spec-core ADR-0009](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md);
+that was accepted, a flag, key or JSON field removed or renamed a minor
+release after that was announced - and new features; a patch release carries
+only fixes that report less, crashes, speed and documentation, so `^0.3.0`
+takes no release that can turn a run red. A security fix is the exception: it
+goes out as a patch of the latest minor even where a run that passed then
+fails, and its entry ends with an `Upgrading:` line that says what can now
+fail. This is the family's policy, spec-core's
+[version-says-what-changes](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md#version-says-what-changes)
+and [deprecated-before-removed](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md#deprecated-before-removed);
 releases up to 0.2.7 came before it, and several of their patches changed
 what a run reports.
 
@@ -634,7 +635,7 @@ under its name was read without end.
   way, were refused as two directories; each is taken once. The rest of a
   path is compared as it resolves, so `C:\x` beside `C:\X` is still two
   ([An option given two values](docs/reference/options.md#an-option-given-two-values);
-  [the family contract](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md),
+  [the family contract](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md),
   amended 2026-10-19).
 - **A revision written two ways is asked of git.** `--commit HEAD` beside
   the hash it names, or `--base main` beside the commit `main` is at, was
@@ -695,7 +696,7 @@ holds is refused with `--help` or `--version` on it, and `--help` beside
   read, so one value written two ways is taken once: `--root .` beside
   `--root ./`, `--wave 1` beside `--wave 01`
   ([An option given two values](docs/reference/options.md#an-option-given-two-values);
-  [the family contract](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md),
+  [the family contract](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md),
   amended 2026-10-18). Upgrading: give each option once; a shell alias or
   a script that gives an option, and a line that gives it again to override
   it, now stops there.
@@ -838,7 +839,7 @@ as it was.
   Error: EPIPE: broken pipe, write` and a stack once `head` had left; it now
   prints `spec-brief: stdout was closed before all of the output was
   written` on stderr, exit 2 as before
-  ([the family contract](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md)).
+  ([the family contract](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md)).
 - A `SOURCE_DATE_EPOCH` of more seconds than any date has is named, with
   what to do about it, where the run ended on `RangeError: Invalid time
   value` and a stack. Exit 2, as before.
@@ -865,7 +866,7 @@ is exit 2 now, as it was already inside a command.
   no date can be made of, for one - left the process as Node's uncaught
   error with exit 1, which reads as findings, and so did an error thrown
   where nothing waits for it. Each is now reported the same way, with exit 2
-  ([the family contract](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md)).
+  ([the family contract](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md)).
   Upgrading: a script that took exit 1 after such a crash for findings now
   sees 2, "the run could not be trusted"; `main()` from the package resolves
   to 2 where its promise rejected.
