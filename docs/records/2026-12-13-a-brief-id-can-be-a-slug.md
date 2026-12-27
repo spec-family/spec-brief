@@ -23,7 +23,7 @@ that held none:
   branch's name, `brief/rotate-tokens`, and from 0.28.0 takes every id the
   name can carry, cut before each hyphen, and refuses a branch whose ids
   name two briefs
-  ([spec-harness's record](https://github.com/spec-family/spec-harness/blob/main/docs/records/2026-12-13-a-branch-names-the-longest-brief.md)).
+  ([spec-harness's record](https://github.com/spec-family/spec-harness/blob/7c9ecb730ff12475fc6ef6198f321c2214567749/docs/records/2026-12-13-a-branch-names-the-longest-brief.md)).
   Two briefs `rotate` and `rotate-tokens` make every branch of the longer
   one refused.
 - **`new`.** It allocated a number, and dev-method says a slug is never
