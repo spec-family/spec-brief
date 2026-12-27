@@ -6,7 +6,10 @@ reads - a finding not reported before, a changed exit code, input refused
 that was accepted, a flag, key or JSON field removed or renamed after a
 release of warning - and new features; a patch release carries only fixes
 that report less, crashes, speed and documentation, so `^0.3.0` takes no
-release that can turn a run red. This is the family's policy, recorded in
+release that can turn a run red. A security fix is the exception: it goes out
+as a patch of the latest minor even where a run that passed then fails, and
+its entry ends with an `Upgrading:` line that says what can now fail. This is
+the family's policy, recorded in
 [spec-core ADR-0009](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md);
 releases up to 0.2.7 came before it, and several of their patches changed
 what a run reports.
