@@ -1,7 +1,13 @@
 # AGENTS.md
 
 Working agreements for this repository. Short on purpose: the ADRs in
-`docs/adr/` carry the reasoning, and `CONTRIBUTING.md` carries the map.
+`docs/adr/` carry the reasoning, `CONTRIBUTING.md` carries the map, and
+spec-core's rules on
+[how a tool runs](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-runs.md),
+[what it writes](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-output.md),
+[documents and their status](https://github.com/spec-family/spec-core/blob/main/docs/rules/document-status.md) and
+[names, documents and releases](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md)
+are the contract every spec-* tool keeps.
 
 ## Invariants
 
