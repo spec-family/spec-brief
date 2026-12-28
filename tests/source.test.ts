@@ -125,10 +125,10 @@ function holds(patterns: readonly string[], file: string): boolean {
 describe('the test that loads `literal` alone', () => {
   // With the function emptied, every table built through it is nothing. A
   // module that read one as it loaded would throw, each test file that
-  // imports the module would end before it had a test, and a sweep counts a
-  // test that failed: the mutant is scored as survived unless a file that
-  // still loads fails for it. No sweep can say that this one stopped being
-  // that file (ADR-0009, amended 2026-10-12).
+  // imports the module would end before it had a test, and only a test that
+  // failed kills a mutant: this one is reported as an error unless a file that
+  // still loads fails for it. A sweep names the mutant then, and not the file
+  // that stopped loading alone (ADR-0009, amended 2026-10-12).
   const imported = (text: string): string[] => [...text.matchAll(/from '([^']+)'|import\('([^']+)'\)/g)].map((m) => (m[1] ?? m[2]) as string);
   const mutatedBy = (sweep: typeof stryker): string[] => (sweep.mutate ?? []).filter((pattern) => pattern !== undefined);
   const suiteOf = (config: typeof vitestMutation): string[] => [...(config.test?.include ?? []), ...(config.test?.exclude ?? []).map((pattern) => `!${pattern}`)];

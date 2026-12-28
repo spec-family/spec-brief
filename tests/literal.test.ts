@@ -11,9 +11,9 @@ import { literal } from '../src/literal.js';
  * what says so is whatever reads a table first. Each is read inside a
  * function, so every module loads and a test fails. A table read as its
  * module loads would throw there, and every test file that imports the
- * module would end before it had a test: a mutation sweep counts a test that
+ * module would end before it had a test: a mutant is killed by a test that
  * failed, a file that did not load has none, and the function emptied is
- * then scored as survived with nothing working. Here the failure is a
+ * then reported as an error and not as killed. Here the failure is a
  * test's, whatever the modules that call the function do as they load
  * (ADR-0009, amended 2026-10-12).
  *
